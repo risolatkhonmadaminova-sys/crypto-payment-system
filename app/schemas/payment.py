@@ -45,10 +45,17 @@ class PaymentStatus(str, Enum):
     PENDING_CONFIRMATION = "pending_confirmation"
     CONFIRMED = "confirmed"
     FAILED = "failed"
+    REFUNDED = "refunded"
+
+
+class ManualPaymentStatus(str, Enum):
+    # The only status an API client may set by hand.
+    # "confirmed" is set only after blockchain verification.
+    FAILED = "failed"
 
 
 class PaymentStatusUpdate(BaseModel):
-    status: PaymentStatus
+    status: ManualPaymentStatus
 
 class MerchantPaymentDetails(BaseModel):
     payment_id: str

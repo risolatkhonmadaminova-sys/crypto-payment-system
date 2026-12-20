@@ -163,7 +163,7 @@ def test_get_payment_success(client, monkeypatch):
 def test_update_payment_status_success(client, monkeypatch):
 
     mock_payment = create_mock_payment()
-    mock_payment.status = "pending_confirmation"
+    mock_payment.status = "failed"
 
     def mock_update_payment_status(db, payment_id, new_status):
         return mock_payment
@@ -177,7 +177,7 @@ def test_update_payment_status_success(client, monkeypatch):
     response = client.patch(
         f"/api/payments/{PAYMENT_ID}/status",
         json={
-            "status": "pending_confirmation"
+            "status": "failed"
         }
     )
 
@@ -186,7 +186,40 @@ def test_update_payment_status_success(client, monkeypatch):
     data = response.json()
 
     assert data["payment_id"] == PAYMENT_ID
-    assert data["status"] == "pending_confirmation"
+    assert data["status"] == "failed"
+
+
+# --------------------------------------------------
+# Test 4b: Payment cannot be confirmed through the API
+# --------------------------------------------------
+
+@pytest.mark.parametrize(
+    "requested_status",
+    ["confirmed", "pending_confirmation", "refunded"]
+)
+def test_update_payment_status_rejects_manual_confirmation(
+    client,
+    monkeypatch,
+    requested_status
+):
+
+    def mock_update_payment_status(db, payment_id, new_status):
+        raise AssertionError("Service must not be called")
+
+    monkeypatch.setattr(
+        payments_api,
+        "update_payment_status",
+        mock_update_payment_status
+    )
+
+    response = client.patch(
+        f"/api/payments/{PAYMENT_ID}/status",
+        json={
+            "status": requested_status
+        }
+    )
+
+    assert response.status_code == 422
 
 
 # --------------------------------------------------
@@ -424,3 +457,65 @@ def test_merchant_payments_requires_merchant_auth(client):
     response = client.get("/api/payments/merchant")
 
     assert response.status_code == 401
+
+# --------------------------------------------------
+# TC-CP-004: Create payment with zero amount
+# --------------------------------------------------
+
+def test_tc_cp_004_zero_payment_amount(client, monkeypatch):
+
+    def mock_create_payment(db, payment, idempotency_key):
+        raise AssertionError("Service must not be called")
+
+    monkeypatch.setattr(
+        payments_api,
+        "create_payment",
+        mock_create_payment
+    )
+
+    response = client.post(
+        "/api/payments",
+        json={
+            "customer_id": 1,
+            "order_id": "ORDER-TEST-ZERO",
+            "amount": "0",
+            "currency": "ETH"
+        },
+        headers={
+            "Idempotency-Key": "test-key-zero"
+        }
+    )
+
+    assert response.status_code == 422
+
+
+# --------------------------------------------------
+# TC-CP-005: Create payment with unsupported currency
+# --------------------------------------------------
+
+@pytest.mark.parametrize("currency", ["BTC", "USDT", "eth", ""])
+def test_tc_cp_005_unsupported_currency(client, monkeypatch, currency):
+
+    def mock_create_payment(db, payment, idempotency_key):
+        raise AssertionError("Service must not be called")
+
+    monkeypatch.setattr(
+        payments_api,
+        "create_payment",
+        mock_create_payment
+    )
+
+    response = client.post(
+        "/api/payments",
+        json={
+            "customer_id": 1,
+            "order_id": "ORDER-TEST-CURRENCY",
+            "amount": "0.001",
+            "currency": currency
+        },
+        headers={
+            "Idempotency-Key": f"test-key-currency-{currency}"
+        }
+    )
+
+    assert response.status_code == 422

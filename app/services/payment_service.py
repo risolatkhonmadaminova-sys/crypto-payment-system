@@ -52,20 +52,19 @@ class IdempotencyKeyConflictError(Exception):
 
 
 # ==============================
-# Allowed payment status transitions
+# Allowed manual payment status transitions
 # ==============================
 
+# Manual status changes through the API may only cancel a payment
+# that is still waiting for the customer. A payment becomes
+# "confirmed" only after its transaction is verified on-chain
+# (see save_transaction_hash), and "refunded" only after a verified
+# refund transaction. Statuses that are not listed here (confirmed,
+# failed, refunded, ...) cannot be changed manually.
 ALLOWED_TRANSITIONS = {
     "awaiting_customer_approval": [
-        "pending_confirmation",
         "failed"
-    ],
-    "pending_confirmation": [
-        "confirmed",
-        "failed"
-    ],
-    "confirmed": [],
-    "failed": []
+    ]
 }
 
 
@@ -366,7 +365,7 @@ def update_payment_status(
 
     requested_status = new_status.value
 
-    allowed_statuses = ALLOWED_TRANSITIONS[payment.status]
+    allowed_statuses = ALLOWED_TRANSITIONS.get(payment.status, [])
 
     if requested_status not in allowed_statuses:
         logger.warning(

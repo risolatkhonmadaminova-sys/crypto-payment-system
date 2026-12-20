@@ -229,8 +229,8 @@ def test_create_payment_returns_existing_payment():
     db.commit.assert_not_called()
 
 
-# Test 8: Valid transition to pending_confirmation
-def test_payment_status_awaiting_to_pending():
+# Test 8: Manual change to pending_confirmation is rejected
+def test_payment_status_awaiting_to_pending_rejected():
 
     db = MagicMock()
 
@@ -245,26 +245,29 @@ def test_payment_status_awaiting_to_pending():
         value="pending_confirmation"
     )
 
-    result = update_payment_status(
-        db,
-        "payment-001",
-        new_status
-    )
+    with pytest.raises(InvalidPaymentStatusTransitionError):
+        update_payment_status(
+            db,
+            "payment-001",
+            new_status
+        )
 
-    assert result.status == "pending_confirmation"
-
-    db.commit.assert_called_once()
-    db.refresh.assert_called_once_with(payment)
+    assert payment.status == "awaiting_customer_approval"
+    db.commit.assert_not_called()
 
 
-# Test 9: Valid transition to confirmed
-def test_payment_status_pending_to_confirmed():
+# Test 9: Payment cannot be confirmed manually
+@pytest.mark.parametrize(
+    "current_status",
+    ["awaiting_customer_approval", "pending_confirmation"]
+)
+def test_payment_cannot_be_confirmed_manually(current_status):
 
     db = MagicMock()
 
     payment = SimpleNamespace(
         payment_id="payment-002",
-        status="pending_confirmation"
+        status=current_status
     )
 
     db.query.return_value.filter.return_value.first.return_value = payment
@@ -273,15 +276,41 @@ def test_payment_status_pending_to_confirmed():
         value="confirmed"
     )
 
-    result = update_payment_status(
-        db,
-        "payment-002",
-        new_status
+    with pytest.raises(InvalidPaymentStatusTransitionError):
+        update_payment_status(
+            db,
+            "payment-002",
+            new_status
+        )
+
+    assert payment.status == current_status
+    db.commit.assert_not_called()
+
+
+# Test 9b: Refunded payment cannot change and does not crash
+def test_payment_status_refunded_cannot_change():
+
+    db = MagicMock()
+
+    payment = SimpleNamespace(
+        payment_id="payment-005",
+        status="refunded"
     )
 
-    assert result.status == "confirmed"
+    db.query.return_value.filter.return_value.first.return_value = payment
 
-    db.commit.assert_called_once()
+    new_status = SimpleNamespace(
+        value="failed"
+    )
+
+    with pytest.raises(InvalidPaymentStatusTransitionError):
+        update_payment_status(
+            db,
+            "payment-005",
+            new_status
+        )
+
+    db.commit.assert_not_called()
 
 
 # Test 10: Valid transition to failed
