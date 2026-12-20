@@ -165,6 +165,8 @@ def install_customer_mocks(browser):
 
 
 def test_customer_payment_complete_flow(browser, frontend_url):
+    """TC-E2E-002, TC-E2E-003: Connect wallet, verify ownership and complete a customer payment."""
+
     browser.get(frontend_url)
 
     install_customer_mocks(browser)

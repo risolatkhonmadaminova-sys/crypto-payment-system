@@ -4,6 +4,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 
 def test_frontend_loads(browser, frontend_url):
+    """TC-E2E-001: Open the customer payment interface."""
+
     browser.get(frontend_url)
 
     heading = browser.find_element(By.TAG_NAME, "h1")
@@ -15,6 +17,8 @@ def test_customer_payment_controls_initial_state(
     browser,
     frontend_url,
 ):
+    """TC-E2E-001: Payment controls are disabled before wallet verification."""
+
     browser.get(frontend_url)
 
     connect_button = browser.find_element(
@@ -44,6 +48,8 @@ def test_merchant_dashboard_is_hidden_initially(
     browser,
     frontend_url,
 ):
+    """TC-E2E-008: Merchant dashboard is hidden before authentication."""
+
     browser.get(frontend_url)
 
     dashboard = browser.find_element(
@@ -58,6 +64,8 @@ def test_customer_connect_without_metamask(
     browser,
     frontend_url,
 ):
+    """TC-E2E-002 (negative): Connecting without MetaMask shows an error."""
+
     browser.get(frontend_url)
 
     browser.find_element(
@@ -81,6 +89,8 @@ def test_merchant_login_without_metamask(
     browser,
     frontend_url,
 ):
+    """TC-E2E-008: Merchant login without MetaMask keeps the dashboard hidden."""
+
     browser.get(frontend_url)
 
     browser.find_element(

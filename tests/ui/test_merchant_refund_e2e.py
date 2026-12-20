@@ -7,6 +7,8 @@ CUSTOMER_ADDRESS = "0x2222222222222222222222222222222222222222"
 
 
 def test_merchant_refund_complete_flow(browser, frontend_url):
+    """TC-E2E-006, TC-E2E-007: Complete a merchant refund and verify the refreshed dashboard."""
+
     browser.get(frontend_url)
 
     browser.execute_script(

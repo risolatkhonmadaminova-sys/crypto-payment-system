@@ -203,9 +203,14 @@ Run all tests:
 python -m pytest tests/ -v
 ```
 
-Current test result:
+The project has 130 automated tests: 117 backend tests (Pytest) and 13 UI / end-to-end tests (Selenium, `tests/ui/`). Selenium tests need Google Chrome.
 
-**47 passed, 1 warning**
+Testing documentation is in `docs/testing/`:
+
+- `test-strategy.md`: test strategy.
+- `test-cases.md`: 80 test cases, detailed E2E specifications and the traceability matrix.
+- `defect-log.md`: defects found during testing.
+- `test-report.md`: latest test results.
 
 Test coverage includes:
 
@@ -213,7 +218,9 @@ Test coverage includes:
 - Payment API endpoints.
 - Wallet API endpoints.
 - Refund API endpoints.
-- Blockchain service operations.
+- Blockchain service and blockchain API endpoints.
+- Merchant authentication and JWT validation.
+- Customer payment and merchant refund flows in the browser (Selenium).
 
 Blockchain tests use mocked Web3 responses and do not send real transactions.
 

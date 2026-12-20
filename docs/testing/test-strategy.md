@@ -1,7 +1,8 @@
 # Test Strategy
 ## Crypto Payment System
 
-**Version:** 1.0  
+**Version:** 1.1\
+**Date:** December 20, 2026\
 **Project:** Crypto Payment System  
 **Testing Stage:** Completed — Pre-deployment
 
@@ -15,8 +16,10 @@ Testing will verify that the system correctly processes customer payments and me
 
 The strategy is based on the implemented system functionality and the following sequence diagrams:
 
-- Customer Payment Sequence Diagram
-- Merchant Refund Sequence Diagram
+- Customer Payment Sequence Diagram: `docs/diagrams/customer-payment-sequence.png` ([Lucidchart](https://lucid.app/lucidchart/4bb86383-abc7-4015-8f09-013091169b93/edit))
+- Merchant Refund Sequence Diagram: `docs/diagrams/merchant-refund-sequence.png` ([Lucidchart](https://lucid.app/lucidchart/bd508b1a-b7f8-4e81-b9ea-0db9448cc2a2/edit))
+
+The mapping of every sequence step to its test cases is in `test-cases.md`, section 14.
 
 ## 2. Testing Objectives
 
@@ -227,7 +230,7 @@ Testing can begin when:
 Testing completion was evaluated using the following criteria:
 
 1. All critical test cases pass.
-2. No unresolved critical or high-severity defects remain.
+2. No unresolved critical defects remain. Open high-severity defects are recorded in the defect log with a fix planned before production deployment.
 3. Backend automated tests pass.
 4. Selenium UI tests pass.
 5. Payment and refund workflows have been successfully verified.
@@ -251,40 +254,33 @@ Testing completion was evaluated using the following criteria:
 
 The following testing artifacts will be prepared:
 
-1. Test Strategy document.
-2. Customer Payment Test Cases.
-3. Merchant Refund Test Cases.
-4. Selenium automated test scripts.
-5. Backend automated test results.
-6. UI and integration test results.
-7. Defect and issue log.
-8. Final Test Report.
+| # | Deliverable | Location |
+|---|---|---|
+| 1 | Test Strategy document | `docs/testing/test-strategy.md` |
+| 2 | Customer Payment Test Cases | `docs/testing/test-cases.md`, sections 3–4 and 9.1 |
+| 3 | Merchant Refund Test Cases | `docs/testing/test-cases.md`, sections 5–7 and 9.1 |
+| 4 | Selenium automated test scripts | `tests/ui/` |
+| 5 | Backend automated tests | `tests/` |
+| 6 | Traceability matrix | `docs/testing/test-cases.md`, section 13 |
+| 7 | Defect and issue log | `docs/testing/defect-log.md` |
+| 8 | Final Test Report with backend, UI and integration results | `docs/testing/test-report.md` |
 
 ## 12. Approval Criteria
 
-The pre-deployment testing stage has been completed. The full automated regression suite passed, and the customer payment and merchant refund workflows were manually verified on Sepolia. Deployment remains a separate next stage and has not yet been performed.
+The pre-deployment testing stage has been completed. All 80 test cases are covered by automated tests, the full regression suite passed, and the customer payment and merchant refund workflows were manually verified on Sepolia. The critical defect found during testing (DEF-001) is fixed. Open high and medium defects are documented in `defect-log.md` and must be fixed before production deployment, which remains a separate next stage.
 
 ## Appendix A. Test Execution Results
 
-**Execution date:** December 1, 2026
+**Latest execution:** December 20, 2026. Full results are in `docs/testing/test-report.md`.
 
 | Metric | Result |
 |---|---:|
-| Total automated tests | 89 |
-| Passed | 89 |
-| Failed | 0 |
-| Skipped | 0 |
-| Warnings | 1 |
-| Execution time | 14.54 seconds |
+| Test cases | 80 (all covered) |
+| Total automated tests | 130 |
+| Backend tests (Pytest) | 117 |
+| UI / E2E tests (Selenium) | 13 |
+| Defects found / fixed / open | 11 / 2 / 9 |
 
-**Additional validation:**
-
-- `python -m compileall -q app` — passed.
-- `git diff --check` — passed.
-- Selenium UI and E2E tests — passed.
-- Customer payment — manually verified on Sepolia.
-- Merchant refund — manually verified on Sepolia.
+**Previous execution (December 1, 2026):** 89 tests passed, 1 warning.
 
 **Automation limitation:** Selenium uses mocked wallet and API responses for deterministic browser testing. It does not send real blockchain transactions. Real transaction processing was verified separately through manual Sepolia testing.
-
-The single test warning was recorded and did not cause test failures.

@@ -400,3 +400,27 @@ def test_verify_wallet_invalid_signature_format(client):
     )
 
     assert response.status_code == 422
+
+
+# --------------------------------------------------
+# TC-CW-003: Customer does not exist when requesting a challenge
+# --------------------------------------------------
+
+def test_tc_cw_003_challenge_customer_not_found(client, monkeypatch):
+
+    def mock_create_challenge(*args, **kwargs):
+        raise wallet_api.CustomerNotFoundError("Customer not found")
+
+    monkeypatch.setattr(
+        wallet_api,
+        "create_wallet_challenge",
+        mock_create_challenge
+    )
+
+    response = client.post(
+        "/api/wallet/challenge",
+        json=CHALLENGE_DATA
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Customer not found"

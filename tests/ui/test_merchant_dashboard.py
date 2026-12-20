@@ -210,6 +210,8 @@ def test_merchant_login_and_dashboard_display(
     browser,
     frontend_url,
 ):
+    """TC-E2E-004: Merchant logs in and the dashboard is displayed."""
+
     login_merchant(browser, frontend_url)
 
     assert browser.find_element(
@@ -249,6 +251,8 @@ def test_merchant_payment_statuses_and_refund_actions(
     browser,
     frontend_url,
 ):
+    """TC-E2E-005: Payment statuses and refund actions are displayed correctly."""
+
     login_merchant(browser, frontend_url)
 
     refund_button = browser.find_element(
@@ -284,6 +288,8 @@ def test_merchant_dashboard_search(
     browser,
     frontend_url,
 ):
+    """TC-E2E-005: Search payment records by order ID or payment ID."""
+
     login_merchant(browser, frontend_url)
 
     search_input = browser.find_element(
@@ -314,6 +320,8 @@ def test_merchant_dashboard_pagination(
     browser,
     frontend_url,
 ):
+    """TC-E2E-005: Navigate payment records with pagination."""
+
     login_merchant(browser, frontend_url)
 
     next_button = browser.find_element(

@@ -232,3 +232,127 @@ def test_verify_refund_transaction_failed(mock_web3):
             expected_recipient=CUSTOMER_WALLET,
             expected_amount=AMOUNT
         )
+
+# TC-BC-010: Reject payment with incorrect recipient
+def test_tc_bc_010_verify_payment_wrong_recipient(mock_web3):
+    mock_web3.eth.get_transaction.return_value = {
+        "from": Web3.to_checksum_address(CUSTOMER_WALLET),
+        "to": Web3.to_checksum_address(OTHER_WALLET),
+        "value": VALUE_WEI
+    }
+
+    mock_web3.eth.wait_for_transaction_receipt.return_value = {
+        "status": 1,
+        "blockNumber": 12345
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Transaction recipient does not match merchant wallet"
+    ):
+        blockchain_service.verify_blockchain_transaction(
+            transaction_hash=TRANSACTION_HASH,
+            expected_sender=CUSTOMER_WALLET,
+            expected_recipient=MERCHANT_WALLET,
+            expected_amount=AMOUNT
+        )
+
+
+# TC-BC-010: Reject payment with incorrect amount
+@pytest.mark.parametrize(
+    "sent_value",
+    [VALUE_WEI - 1, VALUE_WEI + 1, 0]
+)
+def test_tc_bc_010_verify_payment_wrong_amount(mock_web3, sent_value):
+    mock_web3.eth.get_transaction.return_value = {
+        "from": Web3.to_checksum_address(CUSTOMER_WALLET),
+        "to": Web3.to_checksum_address(MERCHANT_WALLET),
+        "value": sent_value
+    }
+
+    mock_web3.eth.wait_for_transaction_receipt.return_value = {
+        "status": 1,
+        "blockNumber": 12345
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Transaction amount does not match payment amount"
+    ):
+        blockchain_service.verify_blockchain_transaction(
+            transaction_hash=TRANSACTION_HASH,
+            expected_sender=CUSTOMER_WALLET,
+            expected_recipient=MERCHANT_WALLET,
+            expected_amount=AMOUNT
+        )
+
+
+def mock_refund_transaction(mock_web3, sender, recipient, value):
+    mock_web3.eth.get_transaction.return_value = {
+        "from": Web3.to_checksum_address(sender),
+        "to": Web3.to_checksum_address(recipient),
+        "value": value
+    }
+
+    mock_web3.eth.wait_for_transaction_receipt.return_value = {
+        "status": 1,
+        "blockNumber": 12345
+    }
+
+
+# TC-MR-010: Refund transaction with incorrect sender
+def test_tc_mr_010_refund_wrong_sender(mock_web3):
+    mock_refund_transaction(
+        mock_web3,
+        sender=OTHER_WALLET,
+        recipient=CUSTOMER_WALLET,
+        value=VALUE_WEI
+    )
+
+    with pytest.raises(ValueError, match="Incorrect refund sender"):
+        blockchain_service.verify_refund_transaction(
+            transaction_hash=TRANSACTION_HASH,
+            expected_sender=MERCHANT_WALLET,
+            expected_recipient=CUSTOMER_WALLET,
+            expected_amount=AMOUNT
+        )
+
+
+# TC-MR-011: Refund transaction with incorrect recipient
+def test_tc_mr_011_refund_wrong_recipient(mock_web3):
+    mock_refund_transaction(
+        mock_web3,
+        sender=MERCHANT_WALLET,
+        recipient=OTHER_WALLET,
+        value=VALUE_WEI
+    )
+
+    with pytest.raises(ValueError, match="Incorrect refund recipient"):
+        blockchain_service.verify_refund_transaction(
+            transaction_hash=TRANSACTION_HASH,
+            expected_sender=MERCHANT_WALLET,
+            expected_recipient=CUSTOMER_WALLET,
+            expected_amount=AMOUNT
+        )
+
+
+# TC-MR-012: Refund transaction with incorrect amount
+@pytest.mark.parametrize(
+    "sent_value",
+    [VALUE_WEI - 1, VALUE_WEI * 2]
+)
+def test_tc_mr_012_refund_wrong_amount(mock_web3, sent_value):
+    mock_refund_transaction(
+        mock_web3,
+        sender=MERCHANT_WALLET,
+        recipient=CUSTOMER_WALLET,
+        value=sent_value
+    )
+
+    with pytest.raises(ValueError, match="Incorrect refund amount"):
+        blockchain_service.verify_refund_transaction(
+            transaction_hash=TRANSACTION_HASH,
+            expected_sender=MERCHANT_WALLET,
+            expected_recipient=CUSTOMER_WALLET,
+            expected_amount=AMOUNT
+        )
