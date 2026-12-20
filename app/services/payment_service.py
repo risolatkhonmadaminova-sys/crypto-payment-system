@@ -2,14 +2,15 @@
 import logging
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models import (
     Payment,
     Customer,
-    BlockchainTransaction
+    BlockchainTransaction,
+    Refund
 )
 
 from app.schemas.payment import (
@@ -22,7 +23,6 @@ from app.config import MERCHANT_WALLET_ADDRESS
 from app.blockchain.blockchain_service import (
     verify_blockchain_transaction
 )
-
 
 logger = logging.getLogger("app")
 
@@ -241,6 +241,117 @@ def get_payment(db: Session, payment_id: str):
 
     return payment
 
+def get_merchant_payments(
+    db: Session,
+    skip: int = 0,
+    limit: int = 20,
+    search: str | None = None
+):
+    filters = []
+
+    if search:
+        search_term = f"%{search.strip()}%"
+        filters.append(
+            or_(
+                Payment.payment_id.ilike(search_term),
+                Payment.order_id.ilike(search_term)
+            )
+        )
+
+    total = db.scalar(
+        select(func.count(Payment.id)).where(*filters)
+    ) or 0
+
+    payments = db.scalars(
+        select(Payment)
+        .where(*filters)
+        .order_by(Payment.id.desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
+
+    if not payments:
+        return {
+            "items": [],
+            "total": total,
+            "skip": skip,
+            "limit": limit
+        }
+
+    payment_ids = [payment.payment_id for payment in payments]
+
+    transactions = db.scalars(
+        select(BlockchainTransaction)
+        .where(
+            BlockchainTransaction.payment_id.in_(payment_ids)
+        )
+        .order_by(BlockchainTransaction.id.desc())
+    ).all()
+
+    refunds = db.scalars(
+        select(Refund)
+        .where(Refund.payment_id.in_(payment_ids))
+        .order_by(Refund.id.desc())
+    ).all()
+
+    # Keep the latest transaction and refund for each payment.
+    transaction_map = {}
+    for transaction in transactions:
+        transaction_map.setdefault(
+            transaction.payment_id,
+            transaction
+        )
+
+    refund_map = {}
+    for refund in refunds:
+        refund_map.setdefault(refund.payment_id, refund)
+
+    items = []
+
+    for payment in payments:
+        transaction = transaction_map.get(payment.payment_id)
+        refund = refund_map.get(payment.payment_id)
+
+        refund_status = refund.status if refund else None
+
+        items.append({
+            "payment_id": payment.payment_id,
+            "customer_id": payment.customer_id,
+            "order_id": payment.order_id,
+            "amount": payment.amount,
+            "currency": payment.currency,
+            "wallet_address": payment.wallet_address,
+            "status": payment.status,
+            "created_at": payment.created_at,
+
+            "transaction_hash": (
+                transaction.transaction_hash if transaction else None
+            ),
+            "network": transaction.network if transaction else None,
+
+            "refund_status": refund_status,
+            "refund_transaction_hash": (
+                refund.transaction_hash if refund else None
+            ),
+            "refund_created_at": (
+                refund.created_at if refund else None
+            ),
+
+            "can_refund": (
+                payment.status == "confirmed"
+                and refund is None
+            ),
+            "can_continue_refund": (
+                refund_status == "pending"
+            )
+        })
+
+    return {
+        "items": items,
+        "total": total,
+        "skip": skip,
+        "limit": limit
+    }
 
 # ==============================
 # Update payment status

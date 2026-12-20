@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,67 +6,700 @@
     <title>Crypto Payment System</title>
 
     <style>
+
+        :root {
+            color-scheme: dark;
+            --navy-950: #07101f;
+            --navy-900: #0a1629;
+            --navy-800: #10223c;
+            --navy-700: #193251;
+            --blue: #397bff;
+            --cyan: #45e0ff;
+            --text: #edf4ff;
+            --muted: #91a4bf;
+            --line: rgba(165, 190, 225, 0.14);
+            --panel: rgba(15, 30, 52, 0.78);
+            --success: #55e1ad;
+            --warning: #ffd37a;
+            --radius: 22px;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f8;
-            display: flex;
-            justify-content: center;
-            align-items: center;
             min-height: 100vh;
             margin: 0;
+            padding: 62px 26px 82px;
+            color: var(--text);
+            background:
+                radial-gradient(ellipse at 12% 0%, rgba(35, 101, 224, 0.2), transparent 34rem),
+                radial-gradient(ellipse at 92% 14%, rgba(25, 197, 235, 0.11), transparent 30rem),
+                radial-gradient(ellipse at 55% 100%, rgba(48, 73, 142, 0.12), transparent 38rem),
+                var(--navy-950);
+            background-attachment: fixed;
+            font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
         }
 
         .container {
-            background: white;
-            padding: 35px;
-            border-radius: 12px;
-            width: 380px;
-            max-width: calc(100% - 50px);
-            text-align: center;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+            width: min(1160px, 100%);
+            margin: 0 auto;
         }
 
-        button {
-            padding: 12px 20px;
-            background: #6750a4;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 15px;
-            margin: 5px;
+        h1 {
+            margin: 0 0 14px;
+            color: #f5f9ff;
+            font-size: clamp(36px, 5vw, 58px);
+            font-weight: 760;
+            letter-spacing: -0.06em;
+            line-height: 1.04;
+            text-shadow: 0 8px 40px rgba(37, 99, 235, 0.16);
         }
 
-        button:hover {
-            background: #503b87;
+        h1::before {
+            display: block;
+            margin-bottom: 14px;
+            color: #7fcaff;
+            content: "ON-CHAIN CHECKOUT  /  SEPOLIA";
+            font-size: 11px;
+            font-weight: 750;
+            letter-spacing: 0.19em;
+            line-height: 1.4;
         }
 
-        button:disabled {
-            background: #aaa;
-            cursor: not-allowed;
+        h1::after {
+            display: block;
+            width: 82px;
+            height: 4px;
+            margin-top: 21px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--blue), var(--cyan));
+            box-shadow: 0 0 22px rgba(69, 224, 255, 0.58);
+            content: "";
         }
 
-        input {
-            box-sizing: border-box;
-            width: 100%;
-            padding: 11px;
-            margin: 8px 0;
-            border: 1px solid #ccc;
-            border-radius: 7px;
+        h2 {
+            display: flex;
+            align-items: center;
+            margin: 0 0 16px;
+            color: #f2f7ff;
+            font-size: 21px;
+            font-weight: 680;
+            letter-spacing: -0.035em;
+            line-height: 1.35;
         }
 
-        hr {
-            margin: 25px 0;
+        h2::before {
+            display: inline-block;
+            width: 35px;
+            height: 35px;
+            flex: 0 0 35px;
+            margin-right: 12px;
+            border: 1px solid rgba(123, 188, 255, 0.3);
+            border-radius: 11px;
+            background-color: #1c61ca;
+            background-image:
+                linear-gradient(#dff8ff, #dff8ff),
+                linear-gradient(#dff8ff, #dff8ff),
+                linear-gradient(#dff8ff, #dff8ff);
+            background-position: 10px 18px, 16px 14px, 22px 10px;
+            background-repeat: no-repeat;
+            background-size: 2px 7px, 2px 11px, 2px 15px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 24px rgba(48, 125, 255, 0.2);
+            content: "";
         }
 
-        #walletInfo {
-            margin-top: 20px;
-            overflow-wrap: anywhere;
+        p {
+            color: var(--muted);
+            line-height: 1.7;
         }
 
         .section {
-            margin-top: 20px;
+            position: relative;
+            isolation: isolate;
+            margin-top: 22px;
+            padding: 30px;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background:
+                linear-gradient(135deg, rgba(255, 255, 255, 0.055), transparent 44%),
+                var(--panel);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.23), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
         }
+
+        .section::after {
+            position: absolute;
+            z-index: -1;
+            top: -130px;
+            right: -100px;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(49, 119, 255, 0.1), transparent 68%);
+            content: "";
+            pointer-events: none;
+        }
+
+        .section > p {
+            margin: 0 0 18px;
+        }
+
+        button {
+            min-height: 46px;
+            margin: 5px 8px 5px 0;
+            padding: 12px 19px;
+            border: 1px solid rgba(151, 200, 255, 0.34);
+            border-radius: 12px;
+            color: #fff;
+            background: linear-gradient(115deg, #3178ff 0%, #3569ed 48%, #20aeea 100%);
+            box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            cursor: pointer;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 670;
+            letter-spacing: -0.01em;
+            transition: border-color 180ms ease, box-shadow 180ms ease, filter 180ms ease, transform 180ms ease;
+        }
+
+        button:hover:not(:disabled) {
+            border-color: rgba(150, 231, 255, 0.72);
+            box-shadow: 0 10px 32px rgba(37, 119, 255, 0.37), 0 0 20px rgba(69, 224, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            filter: saturate(1.13) brightness(1.08);
+            transform: translateY(-2px);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0) scale(0.985);
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        a:focus-visible {
+            outline: 3px solid rgba(69, 224, 255, 0.48);
+            outline-offset: 3px;
+        }
+
+        button:disabled {
+            border-color: rgba(167, 187, 215, 0.1);
+            color: #8293ab;
+            background: #1b2a40;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        #verifyButton,
+        #refreshPaymentsButton,
+        #previousPaymentsButton,
+        #nextPaymentsButton {
+            border-color: rgba(132, 166, 207, 0.26);
+            color: #dceaff;
+            background: linear-gradient(145deg, rgba(34, 57, 87, 0.9), rgba(20, 39, 65, 0.88));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+        }
+
+        #verifyButton:hover:not(:disabled),
+        #refreshPaymentsButton:hover:not(:disabled),
+        #previousPaymentsButton:hover:not(:disabled),
+        #nextPaymentsButton:hover:not(:disabled) {
+            border-color: rgba(69, 224, 255, 0.46);
+            color: #fff;
+            background: linear-gradient(145deg, rgba(43, 76, 119, 0.96), rgba(24, 53, 87, 0.96));
+        }
+
+        input {
+            display: block;
+            width: 100%;
+            max-width: 480px;
+            min-height: 48px;
+            margin: 12px 0;
+            padding: 13px 15px;
+            border: 1px solid rgba(155, 181, 216, 0.2);
+            border-radius: 12px;
+            color: #eef6ff;
+            background: rgba(5, 15, 29, 0.52);
+            box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.18);
+            font: inherit;
+            font-size: 14px;
+            transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+        }
+
+        input::placeholder {
+            color: #7286a2;
+        }
+
+        input:focus {
+            border-color: rgba(69, 180, 255, 0.8);
+            background: rgba(7, 19, 36, 0.8);
+            box-shadow: 0 0 0 4px rgba(37, 119, 255, 0.13), 0 0 24px rgba(31, 170, 239, 0.08);
+            outline: none;
+        }
+
+        hr {
+            display: none;
+        }
+
+        #verificationStatus:empty,
+        #paymentStatus:empty,
+        #merchantStatus:empty,
+        #dashboardStatus:empty,
+        #refundStatus:empty {
+            display: none;
+        }
+
+        #verificationStatus:not(:empty),
+        #paymentStatus:not(:empty),
+        #merchantStatus:not(:empty),
+        #dashboardStatus:not(:empty),
+        #refundStatus:not(:empty) {
+            margin: 14px 0 0;
+            padding: 11px 14px;
+            border: 1px solid rgba(131, 167, 212, 0.16);
+            border-radius: 11px;
+            color: #b8c9de;
+            background: rgba(5, 16, 31, 0.5);
+            font-size: 13px;
+        }
+
+        #merchantDashboard {
+            padding-top: 30px;
+        }
+
+        #merchantDashboard > h2 {
+            position: relative;
+            margin: -30px -30px 22px;
+            padding: 24px 30px;
+            border-bottom: 1px solid rgba(139, 189, 255, 0.16);
+            background:
+                radial-gradient(ellipse at 92% 0%, rgba(69, 224, 255, 0.18), transparent 42%),
+                linear-gradient(112deg, #102746, #12396a 58%, #115b88);
+            text-shadow: 0 2px 20px rgba(69, 168, 255, 0.24);
+        }
+
+        #merchantDashboard > h2::before {
+            border-color: rgba(129, 224, 255, 0.4);
+            background-color: #1676c9;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 28px rgba(35, 181, 255, 0.32);
+        }
+
+        #merchantDashboard > h2 + p {
+            margin-bottom: 20px;
+        }
+
+        .dashboard-stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin: 22px 0 25px;
+        }
+
+        .stat-card {
+            position: relative;
+            min-width: 0;
+            padding: 19px 18px;
+            overflow: hidden;
+            border: 1px solid rgba(140, 171, 211, 0.17);
+            border-radius: 15px;
+            background: linear-gradient(145deg, rgba(31, 52, 80, 0.86), rgba(15, 30, 52, 0.92));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 8px 24px rgba(0, 0, 0, 0.12);
+            transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+        }
+
+        .stat-card::before {
+            position: absolute;
+            top: 0;
+            right: 18px;
+            left: 18px;
+            height: 2px;
+            border-radius: 0 0 999px 999px;
+            background: linear-gradient(90deg, transparent, var(--metric-accent, var(--blue)), transparent);
+            content: "";
+            opacity: 0.88;
+        }
+
+        .stat-card::after {
+            position: absolute;
+            top: -42px;
+            right: -34px;
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: var(--metric-glow, rgba(57, 123, 255, 0.18));
+            content: "";
+            filter: blur(32px);
+            pointer-events: none;
+        }
+
+        .stat-card:nth-child(2) {
+            --metric-accent: #50e2b0;
+            --metric-glow: rgba(40, 211, 153, 0.15);
+        }
+
+        .stat-card:nth-child(3) {
+            --metric-accent: #bc9cff;
+            --metric-glow: rgba(157, 111, 255, 0.15);
+        }
+
+        .stat-card:nth-child(4) {
+            --metric-accent: #ffd37a;
+            --metric-glow: rgba(255, 190, 74, 0.13);
+        }
+
+        .stat-card:hover {
+            border-color: rgba(103, 176, 255, 0.38);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 30px rgba(0, 0, 0, 0.18);
+            transform: translateY(-2px);
+        }
+
+        .stat-card span {
+            position: relative;
+            z-index: 1;
+            display: block;
+            min-height: 34px;
+            margin-bottom: 9px;
+            color: #9eb2cc;
+            font-size: 11px;
+            font-weight: 680;
+            letter-spacing: 0.07em;
+            line-height: 1.5;
+            text-transform: uppercase;
+        }
+
+        .stat-card strong {
+            position: relative;
+            z-index: 1;
+            color: #f5f9ff;
+            font-size: clamp(24px, 3vw, 32px);
+            font-weight: 740;
+            letter-spacing: -0.05em;
+            font-variant-numeric: tabular-nums;
+            text-shadow: 0 0 24px rgba(102, 171, 255, 0.13);
+        }
+
+        .dashboard-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 22px 0 16px;
+        }
+
+        .dashboard-toolbar input {
+            flex: 1;
+            max-width: none;
+            margin: 0;
+        }
+
+        .dashboard-toolbar button {
+            flex-shrink: 0;
+            margin: 0;
+        }
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid rgba(143, 171, 210, 0.18);
+            border-radius: 14px;
+            background: rgba(5, 15, 29, 0.48);
+            scrollbar-color: #34547b #101e32;
+        }
+
+        #paymentsTable {
+            width: 100%;
+            min-width: 900px;
+            border-collapse: separate;
+            border-spacing: 0;
+            text-align: left;
+            font-size: 13px;
+        }
+
+        #paymentsTable th,
+        #paymentsTable td {
+            padding: 15px 16px;
+            border-bottom: 1px solid rgba(143, 171, 210, 0.1);
+            vertical-align: middle;
+        }
+
+        #paymentsTable th {
+            color: #8fa7c5;
+            background: rgba(23, 42, 67, 0.78);
+            font-size: 10px;
+            font-weight: 750;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        #paymentsTable td {
+            color: #c3d1e3;
+        }
+
+        #paymentsTable tbody tr {
+            background: rgba(12, 27, 46, 0.28);
+            transition: background 160ms ease;
+        }
+
+        #paymentsTable tbody tr:hover {
+            background: rgba(40, 82, 133, 0.2);
+        }
+
+        #paymentsTable tr:last-child td {
+            border-bottom: 0;
+        }
+
+        #paymentsTable td[colspan] {
+            padding: 27px 16px;
+            color: #8195af;
+            text-align: center;
+        }
+
+        .payment-id {
+            max-width: 190px;
+            overflow-wrap: anywhere;
+            color: #e4efff !important;
+            font-weight: 620;
+        }
+
+        .payment-action {
+            white-space: nowrap;
+        }
+
+        .payment-action button {
+            min-height: 36px;
+            margin: 0;
+            padding: 7px 12px;
+            border-radius: 9px;
+            font-size: 12px;
+        }
+
+        .status-label {
+            display: inline-flex;
+            align-items: center;
+            min-height: 27px;
+            padding: 5px 10px;
+            border: 1px solid rgba(165, 190, 225, 0.17);
+            border-radius: 999px;
+            color: #c3d1e3;
+            background: rgba(110, 132, 161, 0.12);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
+            text-transform: capitalize;
+            white-space: nowrap;
+        }
+
+        .status-label::before {
+            width: 6px;
+            height: 6px;
+            margin-right: 7px;
+            border-radius: 50%;
+            background: currentColor;
+            box-shadow: 0 0 10px currentColor;
+            content: "";
+        }
+
+        .status-confirmed {
+            border-color: rgba(77, 225, 167, 0.22);
+            color: var(--success);
+            background: rgba(29, 164, 112, 0.12);
+        }
+
+        .status-refunded {
+            border-color: rgba(175, 145, 255, 0.24);
+            color: #c2aaff;
+            background: rgba(137, 99, 230, 0.13);
+        }
+
+        .status-pending {
+            border-color: rgba(255, 211, 122, 0.23);
+            color: var(--warning);
+            background: rgba(194, 139, 44, 0.12);
+        }
+
+        .transaction-link {
+            color: #68dfff;
+            font-weight: 620;
+            text-decoration: none;
+            overflow-wrap: anywhere;
+            transition: color 160ms ease, text-shadow 160ms ease;
+        }
+
+        .transaction-link:hover {
+            color: #b4f3ff;
+            text-shadow: 0 0 14px rgba(69, 224, 255, 0.42);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .dashboard-pagination {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .dashboard-pagination p {
+            margin: 0;
+            color: #92a6c0;
+            font-size: 13px;
+            font-weight: 550;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .dashboard-pagination button {
+            min-width: 108px;
+            margin: 0;
+        }
+
+        #walletInfo {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 22px;
+            padding: 20px;
+            border: 1px solid rgba(104, 166, 231, 0.19);
+            border-radius: 17px;
+            background:
+                radial-gradient(ellipse at 0% 50%, rgba(35, 115, 214, 0.15), transparent 56%),
+                rgba(13, 27, 46, 0.8);
+            box-shadow: 0 16px 44px rgba(0, 0, 0, 0.19), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+        }
+
+        #walletInfo p {
+            min-width: 0;
+            margin: 0;
+            padding: 12px 13px;
+            overflow-wrap: anywhere;
+            border: 1px solid rgba(151, 180, 218, 0.1);
+            border-radius: 10px;
+            color: #a9bad0;
+            background: rgba(255, 255, 255, 0.025);
+            font-size: 13px;
+        }
+
+        #walletInfo #status {
+            grid-column: 1 / -1;
+            color: #e5f1ff;
+            font-weight: 700;
+        }
+
+        @media (max-width: 760px) {
+            body {
+                padding: 42px 18px 58px;
+            }
+
+            .dashboard-stats {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .dashboard-toolbar {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .dashboard-toolbar button {
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 520px) {
+            body {
+                padding: 31px 13px 42px;
+            }
+
+            h1 {
+                font-size: clamp(34px, 10vw, 43px);
+            }
+
+            h1::before {
+                font-size: 9px;
+                letter-spacing: 0.14em;
+            }
+
+            h2 {
+                font-size: 18px;
+            }
+
+            .section {
+                margin-top: 16px;
+                padding: 21px;
+                border-radius: 17px;
+            }
+
+            #merchantDashboard {
+                padding-top: 21px;
+            }
+
+            #merchantDashboard > h2 {
+                margin: -21px -21px 19px;
+                padding: 20px 21px;
+            }
+
+            #merchantDashboard > h2::before {
+                width: 32px;
+                height: 32px;
+                flex-basis: 32px;
+            }
+
+            .dashboard-stats {
+                gap: 9px;
+            }
+
+            .stat-card {
+                padding: 15px 12px;
+            }
+
+            .stat-card span {
+                min-height: 36px;
+                font-size: 10px;
+            }
+
+            .dashboard-pagination {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .dashboard-pagination button {
+                width: 100%;
+            }
+
+            #walletInfo {
+                grid-template-columns: 1fr;
+                padding: 14px;
+            }
+
+            #walletInfo #status {
+                grid-column: auto;
+            }
+
+            button {
+                min-height: 46px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+            }
+        }
+
     </style>
 </head>
 
@@ -94,9 +726,11 @@
             <p id="verificationStatus"></p>
 
             <input
-                type="text"
-                id="paymentIdInput"
-                placeholder="Enter payment ID"
+                type="number"
+                id="paymentAmountInput"
+                placeholder="Enter amount in ETH"
+                min="0.000000000000000001"
+                step="any"
             >
 
             <button id="payButton" disabled>
@@ -124,22 +758,80 @@
 
         <hr>
 
-        <!-- REFUND SECTION -->
+        <!-- MERCHANT DASHBOARD -->
 
-        <div class="section">
-            <h2>Merchant Refund</h2>
+        <div class="section" id="merchantDashboard" hidden>
+            <h2>Merchant Dashboard</h2>
 
-            <input
-                type="text"
-                id="refundPaymentIdInput"
-                placeholder="Enter confirmed payment ID"
-            >
+            <p>Manage customer payments and refunds.</p>
 
-            <button id="refundButton" disabled>
-                Refund with MetaMask
-            </button>
+            <div class="dashboard-stats">
+                <div class="stat-card">
+                    <span>Total Payments</span>
+                    <strong id="totalPayments">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span>Confirmed (current page)</span>
+                    <strong id="confirmedPayments">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span>Refunded (current page)</span>
+                    <strong id="refundedPayments">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span>Pending Refunds (current page)</span>
+                    <strong id="pendingRefunds">0</strong>
+                </div>
+            </div>
 
-            <p id="refundStatus"></p>
+            <div class="dashboard-toolbar">
+                <input
+                    type="search"
+                    id="paymentSearchInput"
+                    placeholder="Search by Payment ID or Order ID"
+                    autocomplete="off"
+                >
+                <button type="button" id="refreshPaymentsButton">
+                    Refresh Payments
+                </button>
+            </div>
+
+            <p id="dashboardStatus" aria-live="polite">
+                Sign in as merchant to load payments.
+            </p>
+
+            <div class="table-wrapper">
+                <table id="paymentsTable">
+                    <thead>
+                        <tr>
+                            <th>Payment ID</th>
+                            <th>Order ID</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Transaction</th>
+                            <th>Refund</th>
+                        </tr>
+                    </thead>
+                    <tbody id="paymentsTableBody">
+                        <tr>
+                            <td colspan="7">No payments loaded.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="dashboard-pagination">
+                <button type="button" id="previousPaymentsButton" disabled>
+                    Previous
+                </button>
+                <p id="paginationInfo">Page 1</p>
+                <button type="button" id="nextPaymentsButton" disabled>
+                    Next
+                </button>
+            </div>
+
+            <p id="refundStatus" aria-live="polite"></p>
         </div>
 
         <hr>
@@ -160,11 +852,12 @@
         // CONFIGURATION
         // ==========================================
 
-        const API_URL = "https://crypto-payment-system-pdl2.onrender.com";
+        const API_URL = "http://127.0.0.1:8000";
         const SEPOLIA_CHAIN_ID = "0xaa36a7";
 
         // Customer ID used in this demonstration.
         const CUSTOMER_ID = 1;
+
 
         // ==========================================
         // HTML ELEMENTS
@@ -179,11 +872,47 @@
         const payButton =
             document.getElementById("payButton");
 
+        const paymentAmountInput =
+            document.getElementById("paymentAmountInput");
+
         const merchantLoginButton =
             document.getElementById("merchantLoginButton");
 
-        const refundButton =
-            document.getElementById("refundButton");
+        const merchantDashboard =
+            document.getElementById("merchantDashboard");
+
+        const dashboardStatusText =
+            document.getElementById("dashboardStatus");
+
+        const paymentsTableBody =
+            document.getElementById("paymentsTableBody");
+
+        const paymentSearchInput =
+            document.getElementById("paymentSearchInput");
+
+        const refreshPaymentsButton =
+            document.getElementById("refreshPaymentsButton");
+
+        const previousPaymentsButton =
+            document.getElementById("previousPaymentsButton");
+
+        const nextPaymentsButton =
+            document.getElementById("nextPaymentsButton");
+
+        const paginationInfo =
+            document.getElementById("paginationInfo");
+
+        const totalPaymentsText =
+            document.getElementById("totalPayments");
+
+        const confirmedPaymentsText =
+            document.getElementById("confirmedPayments");
+
+        const refundedPaymentsText =
+            document.getElementById("refundedPayments");
+
+        const pendingRefundsText =
+            document.getElementById("pendingRefunds");
 
         const statusText =
             document.getElementById("status");
@@ -209,6 +938,7 @@
         const refundStatusText =
             document.getElementById("refundStatus");
 
+
         // ==========================================
         // APPLICATION STATE
         // ==========================================
@@ -219,10 +949,22 @@
         let walletVerified = false;
         let accessToken = null;
 
+        // Current checkout state
+        let pendingCheckout = null;
+
         // Merchant authentication
         let merchantVerified = false;
         let merchantAccessToken = null;
         let merchantWalletAddress = null;
+
+        // Merchant dashboard state.
+        let merchantPayments = [];
+        let merchantPaymentsTotal = 0;
+        let merchantPaymentsSkip = 0;
+        const MERCHANT_PAYMENTS_PAGE_SIZE = 20;
+        let paymentSearchTimer = null;
+        let refundInProgress = false;
+
 
         // ==========================================
         // EVENT LISTENERS
@@ -248,10 +990,66 @@
             merchantLogin
         );
 
-        refundButton.addEventListener(
+        refreshPaymentsButton.addEventListener(
             "click",
-            refundWithMetaMask
+            () => loadMerchantPayments()
         );
+
+        paymentSearchInput.addEventListener(
+            "input",
+            () => {
+                window.clearTimeout(paymentSearchTimer);
+                paymentSearchTimer = window.setTimeout(() => {
+                    merchantPaymentsSkip = 0;
+                    loadMerchantPayments();
+                }, 350);
+            }
+        );
+
+        previousPaymentsButton.addEventListener(
+            "click",
+            () => {
+                if (merchantPaymentsSkip >= MERCHANT_PAYMENTS_PAGE_SIZE) {
+                    merchantPaymentsSkip -= MERCHANT_PAYMENTS_PAGE_SIZE;
+                    loadMerchantPayments();
+                }
+            }
+        );
+
+        nextPaymentsButton.addEventListener(
+            "click",
+            () => {
+                if (
+                    merchantPaymentsSkip + MERCHANT_PAYMENTS_PAGE_SIZE <
+                    merchantPaymentsTotal
+                ) {
+                    merchantPaymentsSkip += MERCHANT_PAYMENTS_PAGE_SIZE;
+                    loadMerchantPayments();
+                }
+            }
+        );
+
+        paymentsTableBody.addEventListener(
+            "click",
+            (event) => {
+                const actionButton = event.target.closest(
+                    "button[data-refund-action]"
+                );
+
+                if (!actionButton || actionButton.disabled) {
+                    return;
+                }
+
+                const paymentId = actionButton.dataset.paymentId;
+                const action = actionButton.dataset.refundAction;
+
+                refundWithMetaMask(
+                    paymentId,
+                    action === "continue"
+                );
+            }
+        );
+
 
         // ==========================================
         // HELPER FUNCTIONS
@@ -313,6 +1111,16 @@
         }
 
 
+        function resetCustomerCheckout() {
+            pendingCheckout = null;
+            walletVerified = false;
+            accessToken = null;
+
+            payButton.disabled = true;
+            paymentStatusText.textContent = "";
+        }
+
+
         // ==========================================
         // CUSTOMER: CONNECT WALLET
         // ==========================================
@@ -331,15 +1139,13 @@
                 connectedWalletAddress = walletAddress;
 
                 // Reset previous authentication.
-                walletVerified = false;
-                accessToken = null;
+                resetCustomerCheckout();
 
                 merchantVerified = false;
                 merchantAccessToken = null;
                 merchantWalletAddress = null;
 
-                payButton.disabled = true;
-                refundButton.disabled = true;
+                hideMerchantDashboard();
                 verifyButton.disabled = true;
 
                 addressText.textContent =
@@ -505,10 +1311,13 @@
 
 
         // ==========================================
-        // CUSTOMER: PAYMENT
+        // CUSTOMER: CREATE AND PROCESS PAYMENT
         // ==========================================
 
         async function payWithMetaMask() {
+            payButton.disabled = true;
+            paymentAmountInput.disabled = true;
+
             try {
                 if (
                     !connectedWalletAddress ||
@@ -520,79 +1329,170 @@
                     );
                 }
 
-                const paymentId =
-                    document.getElementById("paymentIdInput")
-                        .value.trim();
-
-                if (!paymentId) {
-                    throw new Error(
-                        "Please enter a payment ID."
-                    );
-                }
-
-                await checkWalletStillSelected(
-                    connectedWalletAddress
-                );
-
-                paymentStatusText.textContent =
-                    "Preparing payment...";
-
-                // Step 1: Prepare transaction.
-
-                const response = await fetch(
-                    `${API_URL}/api/blockchain/prepare-payment/${paymentId}`,
-                    {
-                        method: "POST",
-                        headers: {
-                            "Authorization": `Bearer ${accessToken}`
-                        }
-                    }
-                );
-
-                if (!response.ok) {
-                    throw new Error(
-                        await getErrorMessage(response)
-                    );
-                }
-
-                const transactionData = await response.json();
-
-                // Step 2: Check sender.
+                const amount =
+                    paymentAmountInput.value.trim();
 
                 if (
-                    transactionData.from_address.toLowerCase() !==
-                    connectedWalletAddress.toLowerCase()
+                    !amount ||
+                    !Number.isFinite(Number(amount)) ||
+                    Number(amount) <= 0
                 ) {
-                    throw new Error("Wallet address mismatch.");
+                    throw new Error(
+                        "Please enter a valid payment amount in ETH."
+                    );
+                }
+
+                const decimalPlaces =
+                    amount.includes(".")
+                        ? amount.split(".")[1].length
+                        : 0;
+
+                if (decimalPlaces > 18) {
+                    throw new Error(
+                        "ETH amount cannot have more than 18 decimal places."
+                    );
                 }
 
                 await checkWalletStillSelected(
                     connectedWalletAddress
                 );
 
-                // Step 3: Convert Wei to hexadecimal.
+                // Step 1: Create checkout data.
+                // Reuse it when retrying the same payment.
 
-                const valueHex =
-                    "0x" + BigInt(
-                        transactionData.value_wei
-                    ).toString(16);
+                if (
+                    !pendingCheckout ||
+                    pendingCheckout.amount !== amount
+                ) {
+                    pendingCheckout = {
+                        amount: amount,
+                        order_id: "ORDER-" + crypto.randomUUID(),
+                        idempotency_key: crypto.randomUUID(),
+                        payment_id: null,
+                        transaction_hash: null
+                    };
+                }
 
-                // Step 4: Send transaction.
+                // Step 2: Create payment automatically.
+                // Payment ID is stored internally.
 
-                paymentStatusText.textContent =
-                    "Please confirm payment in MetaMask...";
+                if (!pendingCheckout.payment_id) {
+                    paymentStatusText.textContent =
+                        "Creating payment...";
 
-                const transactionHash =
-                    await window.ethereum.request({
-                        method: "eth_sendTransaction",
-                        params: [{
-                            from: connectedWalletAddress,
-                            to: transactionData.to_address,
-                            value: valueHex
-                        }]
-                    });
+                    const createResponse = await fetch(
+                        `${API_URL}/api/payments/customer`,
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Authorization": `Bearer ${accessToken}`,
+                                "Idempotency-Key":
+                                    pendingCheckout.idempotency_key
+                            },
+                            body: JSON.stringify({
+                                order_id: pendingCheckout.order_id,
+                                amount: pendingCheckout.amount,
+                                currency: "ETH"
+                            })
+                        }
+                    );
 
-                // Step 5: Save transaction hash.
+                    if (!createResponse.ok) {
+                        throw new Error(
+                            await getErrorMessage(createResponse)
+                        );
+                    }
+
+                    const paymentData =
+                        await createResponse.json();
+
+                    if (!paymentData.payment_id) {
+                        throw new Error(
+                            "Backend did not return a payment ID."
+                        );
+                    }
+
+                    pendingCheckout.payment_id =
+                        paymentData.payment_id;
+
+                    console.log(
+                        "Payment created:",
+                        paymentData.payment_id
+                    );
+                }
+
+                const paymentId = pendingCheckout.payment_id;
+
+                // Step 3: Prepare blockchain transaction.
+                // Do not prepare another transaction if a hash
+                // has already been received from MetaMask.
+
+                if (!pendingCheckout.transaction_hash) {
+                    paymentStatusText.textContent =
+                        "Payment created. Preparing blockchain transaction...";
+
+                    const prepareResponse = await fetch(
+                        `${API_URL}/api/blockchain/prepare-payment/${paymentId}`,
+                        {
+                            method: "POST",
+                            headers: {
+                                "Authorization": `Bearer ${accessToken}`
+                            }
+                        }
+                    );
+
+                    if (!prepareResponse.ok) {
+                        throw new Error(
+                            await getErrorMessage(prepareResponse)
+                        );
+                    }
+
+                    const transactionData =
+                        await prepareResponse.json();
+
+                    if (
+                        transactionData.from_address.toLowerCase() !==
+                        connectedWalletAddress.toLowerCase()
+                    ) {
+                        throw new Error("Wallet address mismatch.");
+                    }
+
+                    await checkWalletStillSelected(
+                        connectedWalletAddress
+                    );
+
+                    // Step 4: Convert Wei to hexadecimal.
+
+                    const valueHex =
+                        "0x" + BigInt(
+                            transactionData.value_wei
+                        ).toString(16);
+
+                    // Step 5: Request payment confirmation in MetaMask.
+
+                    paymentStatusText.textContent =
+                        "Please confirm payment in MetaMask...";
+
+                    const transactionHash =
+                        await window.ethereum.request({
+                            method: "eth_sendTransaction",
+                            params: [{
+                                from: connectedWalletAddress,
+                                to: transactionData.to_address,
+                                value: valueHex
+                            }]
+                        });
+
+                    // Save hash in memory immediately.
+                    // This prevents another transaction from
+                    // being sent if the next API request fails.
+
+                    pendingCheckout.transaction_hash =
+                        transactionHash;
+                }
+
+                // Step 6: Verify transaction through backend.
 
                 paymentStatusText.textContent =
                     "Transaction submitted. Verifying on blockchain...";
@@ -607,7 +1507,8 @@
                         },
                         body: JSON.stringify({
                             payment_id: paymentId,
-                            transaction_hash: transactionHash
+                            transaction_hash:
+                                pendingCheckout.transaction_hash
                         })
                     }
                 );
@@ -628,14 +1529,23 @@
                 console.log(
                     "Etherscan:",
                     "https://sepolia.etherscan.io/tx/" +
-                    transactionHash
+                    pendingCheckout.transaction_hash
                 );
+
+                // Checkout completed.
+
+                pendingCheckout = null;
+                paymentAmountInput.value = "";
 
             } catch (error) {
                 paymentStatusText.textContent =
                     "Payment error: " + error.message;
 
                 console.error(error);
+
+            } finally {
+                paymentAmountInput.disabled = false;
+                payButton.disabled = !walletVerified;
             }
         }
 
@@ -666,7 +1576,7 @@
                 merchantAccessToken = null;
                 merchantWalletAddress = null;
 
-                refundButton.disabled = true;
+                hideMerchantDashboard();
 
                 // Step 2: Request merchant challenge.
 
@@ -755,10 +1665,12 @@
 
                 merchantVerified = true;
 
-                refundButton.disabled = false;
-
                 merchantStatusText.textContent =
                     "Merchant authenticated successfully!";
+
+                merchantPaymentsSkip = 0;
+                merchantDashboard.hidden = false;
+                await loadMerchantPayments();
 
                 console.log("Merchant authentication successful.");
 
@@ -767,7 +1679,7 @@
                 merchantAccessToken = null;
                 merchantWalletAddress = null;
 
-                refundButton.disabled = true;
+                hideMerchantDashboard();
 
                 merchantStatusText.textContent =
                     "Merchant login failed: " + error.message;
@@ -778,10 +1690,258 @@
 
 
         // ==========================================
+        // MERCHANT: DASHBOARD
+        // ==========================================
+
+        function hideMerchantDashboard() {
+            merchantDashboard.hidden = true;
+            merchantPayments = [];
+            merchantPaymentsTotal = 0;
+            merchantPaymentsSkip = 0;
+            paymentsTableBody.replaceChildren();
+            totalPaymentsText.textContent = "0";
+            confirmedPaymentsText.textContent = "0";
+            refundedPaymentsText.textContent = "0";
+            pendingRefundsText.textContent = "0";
+            dashboardStatusText.textContent =
+                "Sign in as merchant to load payments.";
+            paginationInfo.textContent = "Page 1";
+            previousPaymentsButton.disabled = true;
+            nextPaymentsButton.disabled = true;
+        }
+
+
+        async function loadMerchantPayments() {
+            if (!merchantVerified || !merchantAccessToken) {
+                hideMerchantDashboard();
+                return;
+            }
+
+            dashboardStatusText.textContent = "Loading payments...";
+            refreshPaymentsButton.disabled = true;
+
+            const params = new URLSearchParams({
+                skip: String(merchantPaymentsSkip),
+                limit: String(MERCHANT_PAYMENTS_PAGE_SIZE)
+            });
+
+            const search = paymentSearchInput.value.trim();
+            if (search) {
+                params.set("search", search);
+            }
+
+            try {
+                const response = await fetch(
+                    `${API_URL}/api/payments/merchant?${params.toString()}`,
+                    {
+                        headers: {
+                            "Authorization":
+                                `Bearer ${merchantAccessToken}`
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        await getErrorMessage(response)
+                    );
+                }
+
+                const result = await response.json();
+
+                merchantPayments = Array.isArray(result.items)
+                    ? result.items
+                    : [];
+                merchantPaymentsTotal = Number(result.total) || 0;
+
+                renderMerchantPayments();
+
+                dashboardStatusText.textContent =
+                    merchantPaymentsTotal === 0
+                        ? "No payments found."
+                        : `Showing ${merchantPayments.length} of ${merchantPaymentsTotal} payments.`;
+            } catch (error) {
+                dashboardStatusText.textContent =
+                    "Could not load payments: " + error.message;
+                paymentsTableBody.replaceChildren();
+                const row = document.createElement("tr");
+                const cell = document.createElement("td");
+                cell.colSpan = 7;
+                cell.textContent = "Payment data is unavailable.";
+                row.appendChild(cell);
+                paymentsTableBody.appendChild(row);
+                console.error("Merchant payments error:", error);
+            } finally {
+                refreshPaymentsButton.disabled = false;
+            }
+        }
+
+
+        function renderMerchantPayments() {
+            paymentsTableBody.replaceChildren();
+
+            const confirmedCount = merchantPayments.filter(
+                payment => payment.status === "confirmed"
+            ).length;
+
+            const refundedCount = merchantPayments.filter(
+                payment => payment.status === "refunded"
+            ).length;
+
+            const pendingRefundCount = merchantPayments.filter(
+                payment => payment.refund_status === "pending"
+            ).length;
+
+            totalPaymentsText.textContent =
+                String(merchantPaymentsTotal);
+            confirmedPaymentsText.textContent =
+                String(confirmedCount);
+            refundedPaymentsText.textContent =
+                String(refundedCount);
+            pendingRefundsText.textContent =
+                String(pendingRefundCount);
+
+            if (merchantPayments.length === 0) {
+                const row = document.createElement("tr");
+                const cell = document.createElement("td");
+                cell.colSpan = 7;
+                cell.textContent = "No matching payments.";
+                row.appendChild(cell);
+                paymentsTableBody.appendChild(row);
+            }
+
+            merchantPayments.forEach(payment => {
+                const row = document.createElement("tr");
+
+                const paymentIdCell = document.createElement("td");
+                paymentIdCell.className = "payment-id";
+                paymentIdCell.textContent = payment.payment_id || "—";
+                row.appendChild(paymentIdCell);
+
+                const orderIdCell = document.createElement("td");
+                orderIdCell.textContent = payment.order_id || "—";
+                row.appendChild(orderIdCell);
+
+                const amountCell = document.createElement("td");
+                amountCell.textContent =
+                    `${payment.amount ?? "—"} ${payment.currency || ""}`.trim();
+                row.appendChild(amountCell);
+
+                const dateCell = document.createElement("td");
+                dateCell.textContent = payment.created_at
+                    ? new Date(payment.created_at).toLocaleString()
+                    : "—";
+                row.appendChild(dateCell);
+
+                const statusCell = document.createElement("td");
+                const statusLabel = document.createElement("span");
+                statusLabel.className =
+                    "status-label " + getPaymentStatusClass(payment.status);
+                statusLabel.textContent =
+                    String(payment.status || "unknown").replaceAll("_", " ");
+                statusCell.appendChild(statusLabel);
+                row.appendChild(statusCell);
+
+                const transactionCell = document.createElement("td");
+                if (payment.transaction_hash) {
+                    const transactionLink = document.createElement("a");
+                    transactionLink.className = "transaction-link";
+                    transactionLink.href =
+                        "https://sepolia.etherscan.io/tx/" +
+                        encodeURIComponent(payment.transaction_hash);
+                    transactionLink.target = "_blank";
+                    transactionLink.rel = "noopener noreferrer";
+                    transactionLink.textContent = "View transaction";
+                    transactionCell.appendChild(transactionLink);
+                } else {
+                    transactionCell.textContent = "—";
+                }
+                row.appendChild(transactionCell);
+
+                const actionCell = document.createElement("td");
+                actionCell.className = "payment-action";
+
+                if (payment.can_refund) {
+                    actionCell.appendChild(
+                        createRefundActionButton(
+                            payment.payment_id,
+                            "refund",
+                            "Refund"
+                        )
+                    );
+                } else if (payment.can_continue_refund) {
+                    actionCell.appendChild(
+                        createRefundActionButton(
+                            payment.payment_id,
+                            "continue",
+                            "Continue Refund"
+                        )
+                    );
+                } else {
+                    actionCell.textContent =
+                        payment.refund_status === "confirmed"
+                            ? "Refunded"
+                            : "Not available";
+                }
+
+                actionCell.title = payment.payment_id || "";
+                row.appendChild(actionCell);
+
+                paymentsTableBody.appendChild(row);
+            });
+
+            const currentPage =
+                Math.floor(merchantPaymentsSkip / MERCHANT_PAYMENTS_PAGE_SIZE) + 1;
+            const totalPages = Math.max(
+                1,
+                Math.ceil(merchantPaymentsTotal / MERCHANT_PAYMENTS_PAGE_SIZE)
+            );
+
+            paginationInfo.textContent =
+                `Page ${currentPage} of ${totalPages}`;
+
+            previousPaymentsButton.disabled =
+                merchantPaymentsSkip === 0;
+            nextPaymentsButton.disabled =
+                merchantPaymentsSkip + MERCHANT_PAYMENTS_PAGE_SIZE >=
+                merchantPaymentsTotal;
+        }
+
+
+        function getPaymentStatusClass(status) {
+            if (status === "confirmed") return "status-confirmed";
+            if (status === "refunded") return "status-refunded";
+            if (
+                status === "pending" ||
+                status === "awaiting_customer_approval" ||
+                status === "processing"
+            ) {
+                return "status-pending";
+            }
+            return "";
+        }
+
+
+        function createRefundActionButton(paymentId, action, label) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            button.dataset.paymentId = paymentId;
+            button.dataset.refundAction = action;
+            button.disabled = refundInProgress;
+            return button;
+        }
+
+
+        // ==========================================
         // MERCHANT: REFUND
         // ==========================================
 
-        async function refundWithMetaMask() {
+        async function refundWithMetaMask(refundPaymentId, continueExisting = false) {
+            if (refundInProgress) {
+                return;
+            }
+
             try {
                 if (
                     !merchantVerified ||
@@ -793,57 +1953,55 @@
                     );
                 }
 
-                const refundPaymentId =
-                    document.getElementById("refundPaymentIdInput")
-                        .value.trim();
-
                 if (!refundPaymentId) {
-                    throw new Error(
-                        "Please enter a payment ID for refund."
-                    );
+                    throw new Error("Payment ID is missing.");
                 }
+
+                refundInProgress = true;
+                renderMerchantPayments();
 
                 await checkWalletStillSelected(
                     merchantWalletAddress
                 );
 
-                refundStatusText.textContent =
-                    "Creating refund record...";
+                if (continueExisting) {
+                    refundStatusText.textContent =
+                        "Preparing the existing pending refund...";
+                } else {
+                    refundStatusText.textContent =
+                        "Creating refund record...";
 
-                // Step 1: Create refund in backend.
-
-                const createResponse = await fetch(
-                    `${API_URL}/api/refunds/`,
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization":
-                                `Bearer ${merchantAccessToken}`
-                        },
-                        body: JSON.stringify({
-                            payment_id: refundPaymentId
-                        })
-                    }
-                );
-
-                if (!createResponse.ok) {
-                    throw new Error(
-                        await getErrorMessage(createResponse)
+                    const createResponse = await fetch(
+                        `${API_URL}/api/refunds/`,
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Authorization":
+                                    `Bearer ${merchantAccessToken}`
+                            },
+                            body: JSON.stringify({
+                                payment_id: refundPaymentId
+                            })
+                        }
                     );
+
+                    if (!createResponse.ok) {
+                        throw new Error(
+                            await getErrorMessage(createResponse)
+                        );
+                    }
+
+                    const refundData = await createResponse.json();
+                    console.log("Refund record created:", refundData);
                 }
 
-                const refundData = await createResponse.json();
-
-                console.log("Refund record created:", refundData);
-
-                // Step 2: Prepare refund transaction.
-
+                // Prepare a new or existing pending refund.
                 refundStatusText.textContent =
                     "Preparing refund transaction...";
 
                 const prepareResponse = await fetch(
-                    `${API_URL}/api/refunds/${refundPaymentId}/prepare`,
+                    `${API_URL}/api/refunds/${encodeURIComponent(refundPaymentId)}/prepare`,
                     {
                         method: "POST",
                         headers: {
@@ -862,9 +2020,8 @@
                 const transactionData =
                     await prepareResponse.json();
 
-                // Step 3: Check merchant wallet.
-
                 if (
+                    !transactionData.from ||
                     transactionData.from.toLowerCase() !==
                     merchantWalletAddress.toLowerCase()
                 ) {
@@ -873,18 +2030,23 @@
                     );
                 }
 
+                if (
+                    transactionData.chain_id !== undefined &&
+                    Number(transactionData.chain_id) !== 11155111
+                ) {
+                    throw new Error(
+                        "Refund transaction is not configured for Sepolia."
+                    );
+                }
+
                 await checkWalletStillSelected(
                     merchantWalletAddress
                 );
-
-                // Step 4: Convert Wei to hexadecimal.
 
                 const valueHex =
                     "0x" + BigInt(
                         transactionData.value_wei
                     ).toString(16);
-
-                // Step 5: Send refund through MetaMask.
 
                 refundStatusText.textContent =
                     "Please confirm refund in MetaMask...";
@@ -898,8 +2060,6 @@
                             value: valueHex
                         }]
                     });
-
-                // Step 6: Save transaction hash.
 
                 refundStatusText.textContent =
                     "Transaction submitted. Verifying on blockchain...";
@@ -932,18 +2092,21 @@
                     "Refund confirmed successfully!";
 
                 console.log("Refund result:", saveData);
-
                 console.log(
                     "Refund transaction:",
-                    "https://sepolia.etherscan.io/tx/" +
-                    transactionHash
+                    "https://sepolia.etherscan.io/tx/" + transactionHash
                 );
+
+                await loadMerchantPayments();
 
             } catch (error) {
                 refundStatusText.textContent =
                     "Refund error: " + error.message;
-
                 console.error("Refund error:", error);
+                await loadMerchantPayments();
+            } finally {
+                refundInProgress = false;
+                renderMerchantPayments();
             }
         }
 
@@ -958,16 +2121,14 @@
 
                 connectedWalletAddress = null;
 
-                walletVerified = false;
-                accessToken = null;
+                resetCustomerCheckout();
 
                 merchantVerified = false;
                 merchantAccessToken = null;
                 merchantWalletAddress = null;
 
                 verifyButton.disabled = true;
-                payButton.disabled = true;
-                refundButton.disabled = true;
+                hideMerchantDashboard();
 
                 statusText.textContent =
                     "Wallet account changed. Reconnect your wallet.";
@@ -992,16 +2153,14 @@
 
                 connectedWalletAddress = null;
 
-                walletVerified = false;
-                accessToken = null;
+                resetCustomerCheckout();
 
                 merchantVerified = false;
                 merchantAccessToken = null;
                 merchantWalletAddress = null;
 
                 verifyButton.disabled = true;
-                payButton.disabled = true;
-                refundButton.disabled = true;
+                hideMerchantDashboard();
 
                 statusText.textContent =
                     "Network changed. Reconnect on Sepolia.";

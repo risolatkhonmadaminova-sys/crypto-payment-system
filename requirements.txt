@@ -70,3 +70,5 @@ web3==8.0.0
 websockets==17.4
 wrapt==2.5.2
 yarl==1.25.1
+
+selenium==4.54.0

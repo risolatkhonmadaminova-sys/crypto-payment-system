@@ -2,13 +2,20 @@ from decimal import Decimal
 from pydantic import BaseModel, Field
 from typing import Literal
 from enum import Enum
-
+from datetime import datetime
 
 class PaymentCreate(BaseModel):
     customer_id: int
     order_id: str
     amount: Decimal = Field(gt=0)
     currency: Literal["ETH"]
+
+
+class CustomerPaymentCreate(BaseModel):
+    order_id: str = Field(min_length=1, max_length=255)
+    amount: Decimal = Field(gt=0)
+    currency: Literal["ETH"]
+
 
 
 class PaymentResponse(BaseModel):
@@ -42,3 +49,32 @@ class PaymentStatus(str, Enum):
 
 class PaymentStatusUpdate(BaseModel):
     status: PaymentStatus
+
+class MerchantPaymentDetails(BaseModel):
+    payment_id: str
+    customer_id: int
+    order_id: str
+    amount: Decimal
+    currency: str
+    wallet_address: str
+    status: str
+    created_at: datetime
+
+    transaction_hash: str | None = None
+    network: str | None = None
+
+    refund_status: str | None = None
+    refund_transaction_hash: str | None = None
+    refund_created_at: datetime | None = None
+
+    can_refund: bool
+    can_continue_refund: bool
+
+    model_config = {"from_attributes": True}
+
+
+class MerchantPaymentListResponse(BaseModel):
+    items: list[MerchantPaymentDetails]
+    total: int
+    skip: int
+    limit: int

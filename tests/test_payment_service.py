@@ -1,8 +1,11 @@
 
+
 import pytest
 
 from decimal import Decimal
 from types import SimpleNamespace
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
 
 from app.services.payment_service import (
     check_idempotency_payload,
@@ -11,12 +14,21 @@ from app.services.payment_service import (
     CustomerNotFoundError,
     CustomerWalletNotLinkedError,
     update_payment_status,
-    InvalidPaymentStatusTransitionError
+    InvalidPaymentStatusTransitionError,
+    get_merchant_payments
 )
-from unittest.mock import MagicMock
 
-from app.schemas.payment import PaymentCreate
-from app.schemas.payment import PaymentStatus
+from app.schemas.payment import (
+    PaymentCreate,
+    PaymentStatus
+)
+
+from app.db.models import (
+    Payment,
+    BlockchainTransaction,
+    Refund
+)
+
 
 # Test 1: Same payment data
 def test_idempotency_accepts_same_payment_data():
@@ -323,3 +335,102 @@ def test_payment_status_confirmed_cannot_change():
         )
 
     db.commit.assert_not_called()
+
+
+# --------------------------------------------------
+# Merchant Dashboard service tests
+# --------------------------------------------------
+
+def test_merchant_payments_empty_result():
+
+    db = MagicMock()
+    db.scalar.return_value = 0
+    db.scalars.return_value.all.return_value = []
+
+    result = get_merchant_payments(db)
+
+    assert result == {
+        "items": [],
+        "total": 0,
+        "skip": 0,
+        "limit": 20
+    }
+
+
+def test_merchant_payment_can_be_refunded():
+
+    db = MagicMock()
+
+    payment = SimpleNamespace(
+        payment_id="payment-merchant-001",
+        customer_id=1,
+        order_id="ORDER-001",
+        amount=Decimal("0.001"),
+        currency="ETH",
+        wallet_address="0x1234567890123456789012345678901234567890",
+        status="confirmed",
+        created_at=datetime(2026, 11, 30, tzinfo=timezone.utc)
+    )
+
+    transaction = SimpleNamespace(
+        payment_id=payment.payment_id,
+        transaction_hash="0x" + "a" * 64,
+        network="sepolia",
+        id=1
+    )
+
+    db.scalar.return_value = 1
+    db.scalars.return_value.all.side_effect = [
+        [payment],
+        [transaction],
+        []
+    ]
+
+    result = get_merchant_payments(db)
+
+    item = result["items"][0]
+
+    assert item["payment_id"] == payment.payment_id
+    assert item["transaction_hash"] == transaction.transaction_hash
+    assert item["network"] == "sepolia"
+    assert item["can_refund"] is True
+    assert item["can_continue_refund"] is False
+
+
+def test_merchant_payment_can_continue_pending_refund():
+
+    db = MagicMock()
+
+    payment = SimpleNamespace(
+        payment_id="payment-merchant-002",
+        customer_id=1,
+        order_id="ORDER-002",
+        amount=Decimal("0.001"),
+        currency="ETH",
+        wallet_address="0x1234567890123456789012345678901234567890",
+        status="confirmed",
+        created_at=datetime(2026, 11, 30, tzinfo=timezone.utc)
+    )
+
+    refund = SimpleNamespace(
+        payment_id=payment.payment_id,
+        status="pending",
+        transaction_hash=None,
+        created_at=datetime(2026, 11, 30, tzinfo=timezone.utc),
+        id=1
+    )
+
+    db.scalar.return_value = 1
+    db.scalars.return_value.all.side_effect = [
+        [payment],
+        [],
+        [refund]
+    ]
+
+    result = get_merchant_payments(db)
+
+    item = result["items"][0]
+
+    assert item["refund_status"] == "pending"
+    assert item["can_refund"] is False
+    assert item["can_continue_refund"] is True
