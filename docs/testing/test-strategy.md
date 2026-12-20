@@ -1,7 +1,7 @@
 # Test Strategy
 ## Crypto Payment System
 
-**Version:** 1.1\
+**Version:** 1.2\
 **Date:** December 20, 2026\
 **Project:** Crypto Payment System  
 **Testing Stage:** Completed — Pre-deployment
@@ -26,14 +26,16 @@ The mapping of every sequence step to its test cases is in `test-cases.md`, sect
 The main testing objectives are:
 
 1. Verify customer wallet authentication using MetaMask and digital signatures.
-2. Verify automatic payment creation and idempotency protection.
+2. Verify automatic payment creation, idempotency protection and that payments are allowed only for wallets verified by signature.
 3. Ensure that payment transactions are correctly prepared, submitted, and verified.
 4. Verify merchant authentication and role-based access control.
 5. Ensure that merchants can retrieve payment records and initiate refunds.
-6. Verify refund transaction processing and blockchain confirmation.
+6. Verify refund transaction processing and blockchain confirmation, including that a refund can never be sent twice.
 7. Ensure that payment and refund statuses are correctly persisted in PostgreSQL.
 8. Identify security vulnerabilities, validation errors, and integration problems.
 9. Verify that the frontend provides the expected user experience.
+10. Verify the payment and refund state machines: only allowed status changes, and `confirmed` / `refunded` only after blockchain verification.
+11. Verify correct behaviour under concurrent requests and when the blockchain provider is slow or unavailable.
 
 ## 3. Scope of Testing
 
@@ -50,6 +52,8 @@ The main testing objectives are:
 - MetaMask transaction submission.
 - Transaction hash submission.
 - Independent blockchain transaction verification.
+- Asynchronous confirmation: status polling and background check.
+- Rejected, dropped and already used transactions.
 - Payment status updates in the database.
 
 **Merchant Refund**
@@ -70,7 +74,9 @@ The main testing objectives are:
 - Database persistence.
 - Error handling.
 - Duplicate request handling.
-- Payment and refund status consistency.
+- Concurrent requests (row locks, unique constraints).
+- Payment and refund status consistency (state machine).
+- Database migrations.
 
 **Frontend**
 - Customer payment interface.
@@ -97,7 +103,9 @@ The following activities are excluded from this testing stage:
 | Unit Testing | Verify individual functions and business logic | Pytest |
 | Integration Testing | Verify communication between application components | Pytest, FastAPI TestClient |
 | API Testing | Verify API requests, responses, validation, and authorization | Pytest, FastAPI TestClient |
-| Database Testing | Verify database operations and data consistency | PostgreSQL, SQLAlchemy, Pytest |
+| Database Testing | Verify database operations, status changes and data consistency on a real database | Pytest; SQLite in memory by default, PostgreSQL with `TEST_DATABASE_URL` |
+| Concurrency Testing | Verify that parallel requests cannot create duplicate refunds or several transactions for one payment | Pytest with parallel threads on PostgreSQL |
+| Migration Testing | Verify that migrations create the schema described by the models and can be rolled back | Alembic, PostgreSQL |
 | Security Testing | Verify authentication, authorization, signatures, and access restrictions | Pytest |
 | UI Testing | Verify frontend elements and user interactions | Selenium |
 | End-to-End Testing | Verify complete customer payment and merchant refund journeys | Selenium and manual integration testing |
@@ -117,6 +125,8 @@ Testing was performed in a local development environment.
 | Wallet | MetaMask |
 | API Documentation | Swagger UI / OpenAPI |
 | Backend Testing | Pytest |
+| Test Database | SQLite in memory (default), PostgreSQL 16 (`TEST_DATABASE_URL`) |
+| Migrations | Alembic |
 | Browser Automation | Selenium |
 | Browser | Google Chrome |
 | Version Control | Git |
@@ -193,7 +203,11 @@ Merchant Authentication → Dashboard Access → Payment Selection → Refund Pr
 
 Selenium E2E tests use mocked MetaMask and API responses. Real customer payment and merchant refund transactions were separately verified manually on Sepolia.
 
-### Phase 5 — Final Regression Testing
+### Phase 5 — Defect Fixing and Retesting (Cycle 2)
+
+Defects found in phases 1–4 were fixed one by one. For every defect a regression test was written first, checked to fail on the old code, and checked to pass after the fix. Status transition tests were moved from mocks to a real database after a test defect was found (DEF-014). Concurrency tests run parallel threads on PostgreSQL and were checked to fail when the row lock is removed.
+
+### Phase 6 — Final Regression Testing
 
 The complete automated test suite was executed after implementation and fixes.
 
@@ -204,6 +218,7 @@ Verify that frontend, backend, database, and blockchain integration continue to 
 | Tool | Purpose |
 |---|---|
 | Pytest | Backend automated testing |
+| Alembic | Database migrations and migration tests |
 | FastAPI TestClient | API integration testing |
 | Selenium | Browser automation |
 | PostgreSQL | Test database |
@@ -230,7 +245,7 @@ Testing can begin when:
 Testing completion was evaluated using the following criteria:
 
 1. All critical test cases pass.
-2. No unresolved critical defects remain. Open high-severity defects are recorded in the defect log with a fix planned before production deployment.
+2. No unresolved critical or high-severity defects remain.
 3. Backend automated tests pass.
 4. Selenium UI tests pass.
 5. Payment and refund workflows have been successfully verified.
@@ -248,7 +263,10 @@ Testing completion was evaluated using the following criteria:
 | MetaMask popup automation issues | Use a dedicated browser profile and separate automated UI tests from real wallet integration tests. |
 | Duplicate payment requests | Test idempotency behavior with repeated requests. |
 | Database test data conflicts | Use an isolated test database and controlled test data. |
-| External service delays | Use mocks for deterministic backend tests and real services for integration verification. |
+| External service delays | Use mocks for deterministic backend tests and real services for integration verification. The backend never waits for the blockchain inside a request. |
+| Transaction dropped or never mined | Pending transactions are rejected after 30 minutes and the payment returns to the customer (TC-CP-030). |
+| Double refund | A sent refund can only be checked, not sent again (TC-MR-017, TC-E2E-010); one refund per payment (TC-MR-020). |
+| Race conditions between parallel requests | Row locks and unique constraints, tested with parallel threads on PostgreSQL. |
 
 ## 11. Test Deliverables
 
@@ -267,7 +285,7 @@ The following testing artifacts will be prepared:
 
 ## 12. Approval Criteria
 
-The pre-deployment testing stage has been completed. All 80 test cases are covered by automated tests, the full regression suite passed, and the customer payment and merchant refund workflows were manually verified on Sepolia. The critical defect found during testing (DEF-001) is fixed. Open high and medium defects are documented in `defect-log.md` and must be fixed before production deployment, which remains a separate next stage.
+The pre-deployment testing stage has been completed. All 109 test cases are covered by automated tests, the full regression suite passed, and the customer payment and merchant refund workflows were manually verified on Sepolia. All 14 defects found during testing are fixed, each with a regression test (`defect-log.md`). The system is ready for deployment to a test environment.
 
 ## Appendix A. Test Execution Results
 
@@ -275,12 +293,12 @@ The pre-deployment testing stage has been completed. All 80 test cases are cover
 
 | Metric | Result |
 |---|---:|
-| Test cases | 80 (all covered) |
-| Total automated tests | 130 |
-| Backend tests (Pytest) | 117 |
-| UI / E2E tests (Selenium) | 13 |
-| Defects found / fixed / open | 11 / 2 / 9 |
+| Test cases | 109 (all covered) |
+| Total automated tests | 179 |
+| Backend tests (Pytest) | 164 |
+| UI / E2E tests (Selenium) | 15 |
+| Defects found / fixed / open | 14 / 14 / 0 |
 
-**Previous execution (December 1, 2026):** 89 tests passed, 1 warning.
+**Previous executions:** December 1, 2026: 89 tests; December 20, 2026 (cycle 1): 130 tests.
 
 **Automation limitation:** Selenium uses mocked wallet and API responses for deterministic browser testing. It does not send real blockchain transactions. Real transaction processing was verified separately through manual Sepolia testing.

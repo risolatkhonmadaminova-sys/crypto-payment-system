@@ -1,7 +1,7 @@
 # Defect Log — Crypto Payment System
 
-**Version:** 1.0  
-**Date:** December 20, 2026  
+**Version:** 1.1\
+**Date:** December 20, 2026\
 **Related documents:** `test-strategy.md`, `test-cases.md`, `test-report.md`
 
 ## 1. Purpose
@@ -21,11 +21,13 @@ This log records the defects found during testing and code review of the Crypto 
 
 | Severity | Total | Fixed | Open |
 |---|---:|---:|---:|
-| Critical | 1 | 1 | 0 |
-| High | 2 | 0 | 2 |
-| Medium | 5 | 1 | 4 |
-| Low | 3 | 0 | 3 |
-| **Total** | **11** | **2** | **9** |
+| Critical | 2 | 2 | 0 |
+| High | 2 | 2 | 0 |
+| Medium | 6 | 6 | 0 |
+| Low | 4 | 4 | 0 |
+| **Total** | **14** | **14** | **0** |
+
+Testing cycle 1 (code review and test design) found DEF-001 … DEF-011. Testing cycle 2 (fixing and retesting) found DEF-012 … DEF-014. Every fixed defect has at least one automated regression test.
 
 ## 4. Defects
 
@@ -65,8 +67,10 @@ This log records the defects found during testing and code review of the Crypto 
 | Description | Customer creation requires a `wallet_address` and stores it directly. The wallet ownership check (`/api/wallet/challenge` + `/api/wallet/verify`) can therefore be skipped, and a customer can be created with a wallet that belongs to someone else. |
 | Expected result | A wallet is linked to a customer only after a valid signature. |
 | Actual result | Wallet is linked at customer creation without proof of ownership. |
-| Proposed fix | Remove `wallet_address` from customer creation; link the wallet only in `verify_wallet_signature`. |
-| Status | Open |
+| Proposed fix (cycle 1) | Remove `wallet_address` from customer creation; link the wallet only in `verify_wallet_signature`. |
+| Fix | Added `customers.wallet_verified_at`. The wallet given at customer creation is only declared; it is marked as verified when the customer signs a challenge. Payments are created only for verified wallets. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-022, TC-CW-011, TC-CW-012 |
 
 ### DEF-004 — Concurrent requests can create duplicate refunds
 
@@ -76,8 +80,10 @@ This log records the defects found during testing and code review of the Crypto 
 | Component | `refund_service.create_refund`, `refunds` table, `payment_service.save_transaction_hash` |
 | Description | The check "refund already exists" and the insert are not atomic, and `refunds.payment_id` has no unique constraint. Two simultaneous requests can both create a refund for the same payment. Payment rows are not locked during transaction verification either. |
 | Expected result | At most one refund per payment; concurrent requests are serialized. |
-| Proposed fix | Unique constraint on `refunds.payment_id`, `SELECT ... FOR UPDATE` on the payment row. |
-| Status | Open |
+| Proposed fix (cycle 1) | Unique constraint on `refunds.payment_id`, `SELECT ... FOR UPDATE` on the payment row. |
+| Fix | Unique constraint `refunds_payment_id_key` (one refund per payment); `SELECT ... FOR UPDATE` on payment and refund rows in every state change, always in the order payment → refund to avoid deadlocks. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-MR-020, TC-CP-027 (PostgreSQL concurrency tests) |
 
 ### DEF-005 — Reused transaction hash returns HTTP 500
 
@@ -87,7 +93,9 @@ This log records the defects found during testing and code review of the Crypto 
 | Component | `save_transaction_hash`, `save_refund_transaction` |
 | Description | Submitting a transaction hash that is already stored for another payment fails on the database unique constraint (`IntegrityError`), which is returned as HTTP 500. The duplicate is blocked, but the client gets no clear reason. |
 | Expected result | HTTP 400 "Transaction hash has already been used". |
-| Status | Open |
+| Fix | Before saving, the hash is checked against all payment and refund transactions (case-insensitive) and rejected with HTTP 400; a database `IntegrityError` is also translated to HTTP 400. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-028, TC-MR-019 |
 
 ### DEF-006 — Transaction verification blocks the request for up to 180 seconds
 
@@ -96,8 +104,10 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Medium |
 | Component | `verify_blockchain_transaction`, `verify_refund_transaction` |
 | Description | The server waits for the transaction receipt (up to 180 s) inside the HTTP request while holding a database session. Several slow transactions can exhaust the worker threads. |
-| Proposed fix | Return `pending_confirmation` immediately and confirm the transaction in a background check or on a repeated status request. |
-| Status | Open |
+| Proposed fix (cycle 1) | Return `pending_confirmation` immediately and confirm the transaction in a background check or on a repeated status request. |
+| Fix | The hash is saved immediately and the payment or refund becomes `pending_confirmation`. One non-blocking check (`check_transfer`) is run on status requests and by a background task every 20 seconds. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-023, TC-CP-024, TC-CP-032, TC-BC-013, TC-E2E-009 |
 
 ### DEF-007 — Missing rate limits on public endpoints
 
@@ -106,7 +116,9 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Medium |
 | Component | `POST /api/merchant/auth/challenge`, `GET /api/blockchain/balance/{wallet_address}` |
 | Description | The merchant challenge endpoint writes a database row on every call without a rate limit. The balance endpoint needs no authentication and calls the RPC provider on every request, which can exhaust the provider quota. |
-| Status | Open |
+| Fix | Rate limits: merchant challenge and verify 5/minute, wallet balance 30/minute per client IP; the server reads the real client IP behind the hosting proxy. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-MA-008 |
 
 ### DEF-008 — Old transactions are accepted for new payments
 
@@ -115,7 +127,9 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Medium |
 | Component | `verify_blockchain_transaction` |
 | Description | The verification does not check that the transaction was sent after the payment was created. A previous transfer with the same sender, recipient and amount that was not recorded in the system could be used to confirm a new payment. |
-| Status | Open |
+| Fix | `check_transfer` compares the block time with the payment (or refund) creation time and rejects older transactions. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-BC-015 |
 
 ### DEF-009 — Amounts with more than 8 decimal places are silently rounded
 
@@ -124,7 +138,9 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Low |
 | Component | `PaymentCreate` schema, `payments.amount` column (`Numeric(18, 8)`) |
 | Description | The API accepts any number of decimal places, but the database stores only 8. The stored amount can differ from the requested amount without an error. |
-| Status | Open |
+| Fix | Amounts are validated with at most 18 digits and 8 decimal places (HTTP 422 otherwise). |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-034 |
 
 ### DEF-010 — All SQL statements are written to the log
 
@@ -133,7 +149,9 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Low |
 | Component | `app/db/database.py` (`echo=True`) |
 | Description | SQL logging is always enabled, which is unsuitable for production. |
-| Status | Open |
+| Fix | SQL logging is off by default and can be enabled with `SQL_ECHO=true`. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | Configuration review (no automated test: logging setting) |
 
 ### DEF-011 — No database migrations
 
@@ -142,10 +160,50 @@ This log records the defects found during testing and code review of the Crypto 
 | Severity | Low |
 | Component | `create_tables.py` |
 | Description | Tables are created with `create_all`, which does not change existing tables. Schema changes (for example the unique constraint for DEF-004) will not reach an existing database. |
-| Proposed fix | Introduce Alembic migrations. |
-| Status | Open |
+| Proposed fix (cycle 1) | Introduce Alembic migrations. |
+| Fix | Alembic migrations (`migrations/`). `python create_tables.py` creates a new database or upgrades an existing one; a database created by the old script is recognised and upgraded without data loss. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-DB-001; manual test on a copy of the old schema with data |
+
+### DEF-012 — "Continue Refund" could send a second refund transaction
+
+| Field | Value |
+|---|---|
+| Severity | Critical |
+| Found in | Testing cycle 2 (frontend review against the refund state machine) |
+| Component | Merchant dashboard (`refundWithMetaMask`), refund service |
+| Description | If the refund transaction was sent but its verification did not finish (timeout, network error, closed page), the refund stayed `pending` without a hash. "Continue Refund" then prepared and sent a new transaction, so the customer could be refunded twice. |
+| Expected result | After a refund transaction is sent, only its confirmation can be checked. |
+| Fix | The refund hash is saved immediately and the refund becomes `pending_confirmation`. In this status the backend refuses to prepare or accept another transaction, and the dashboard shows **Check Refund Status**, which only polls the status. |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-MR-017, TC-E2E-010 |
+
+### DEF-013 — Long order ID causes HTTP 500
+
+| Field | Value |
+|---|---|
+| Severity | Low |
+| Found in | Testing cycle 2 (boundary value analysis) |
+| Component | `PaymentCreate`, `CustomerPaymentCreate`, `payments.order_id` |
+| Description | The API accepted order IDs up to 255 characters, but the database column holds 100. An order ID of 101–255 characters caused a database error (HTTP 500). |
+| Fix | Order ID is validated with 1–100 characters (HTTP 422 otherwise). |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-034 |
+
+### DEF-014 — Status transition tests passed for the wrong reason (test defect)
+
+| Field | Value |
+|---|---|
+| Severity | Medium |
+| Found in | Testing cycle 2 (review of the test suite) |
+| Component | `tests/test_payment_service.py` |
+| Description | The tests for forbidden status changes used a mocked database. After the service started locking the row, the mock returned a placeholder object instead of the payment, the service rejected it as an unknown status, and the tests still passed. They no longer tested the real rule. |
+| Fix | Status transition tests were moved to a real database (`tests/test_payment_flow.py`, SQLite by default, PostgreSQL with `TEST_DATABASE_URL`). |
+| Status | **Fixed** (December 20, 2026) |
+| Regression tests | TC-CP-017, TC-CP-018, TC-CP-019, TC-CP-033 |
 
 ## 5. Notes
 
-- Open defects are planned for fixing before the deployment stage. The project currently runs only on the Sepolia test network with test ETH, so no real funds are at risk.
-- Every fixed defect has an automated regression test.
+- All defects found in testing cycles 1 and 2 are fixed. The project runs on the Sepolia test network with test ETH, so no real funds were at risk.
+- Every fixed defect has a regression test; all of them are automated except DEF-010 (a logging setting).
+- DEF-011 (migrations) is tested automatically on PostgreSQL (TC-DB-001) and was also tested manually on a copy of the old schema with data.
