@@ -78,6 +78,17 @@ Automated tests mock MetaMask and the blockchain, so they are repeatable and sen
 | Customer payment with MetaMask (connect, verify, pay, blockchain verification) | Pass |
 | Merchant refund with MetaMask (login, refund, blockchain verification) | Pass |
 
+### 2.5 Deployed test environment (Render)
+
+The application was deployed on Render (web service from the `Dockerfile` + PostgreSQL, `render.yaml`) on December 20, 2026, and checked manually with MetaMask on Sepolia:
+
+| Check | Result |
+|---|---|
+| `GET /health` | `{"status": "healthy", "database": "ok"}` |
+| Demo customer created through Swagger with the API key | Pass |
+| Customer payment: connect, verify wallet, pay, blockchain confirmation | Pass |
+| Merchant refund: login, refund, blockchain confirmation | Pass |
+
 ## 3. Test Cycles
 
 | Cycle | Date | Focus | Tests | Defects found |
@@ -120,8 +131,7 @@ Main changes in cycle 2:
 - Selenium tests use mocked MetaMask and API responses. They verify the browser workflow and the order of API requests, not real blockchain transactions.
 - Load and performance were not tested.
 - Real Sepolia transactions were verified manually only.
-- The Docker image was not built in the test environment; its start command was tested directly.
 
 ## 6. Conclusion
 
-All 109 test cases are covered by automated tests and all 14 defects found during testing are fixed, each with a regression test. The customer payment and merchant refund workflows work as described in the sequence diagrams, with blockchain confirmation that does not block the server. The system meets the exit criteria of the test strategy and is ready for deployment to a test environment on Sepolia.
+All 109 test cases are covered by automated tests and all 14 defects found during testing are fixed, each with a regression test. The customer payment and merchant refund workflows work as described in the sequence diagrams, with blockchain confirmation that does not block the server. The system meets the exit criteria of the test strategy and runs in a deployed test environment on Render (Sepolia).
