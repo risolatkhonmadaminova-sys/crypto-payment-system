@@ -80,16 +80,17 @@ Automated tests mock MetaMask and the blockchain, so they are repeatable and sen
 
 ### 2.5 Deployed test environment (Render)
 
-The application was deployed on Render (web service from the `Dockerfile` + PostgreSQL, `render.yaml`) on December 20, 2026.
+The application was deployed on Render (web service from the `Dockerfile` + PostgreSQL, `render.yaml`) on December 20, 2026, and checked manually with MetaMask on Sepolia:
 
 | Check | Result |
 |---|---|
 | `GET /health` | Pass: `{"status": "healthy", "database": "ok"}` |
 | Web app opens at the Render address | Pass |
-| Connecting MetaMask on the Render address | Blocked by MetaMask: the domain is shown as "Malicious". This is a false positive of MetaMask's security alerts, which treat new `onrender.com` sites that ask for a wallet connection as possible phishing. It is not a defect of the application |
-| Customer payment and merchant refund | Verified in the local environment with MetaMask on Sepolia (same code) |
+| Customer payment: connect, verify wallet, pay, blockchain confirmation | Pass |
+| Merchant refund: login, refund, blockchain confirmation | Pass |
+| MetaMask security alert | MetaMask marks the Render address as "Malicious" on every connection, signature and transaction request |
 
-The false positive is to be reported to MetaMask (`github.com/metamask/eth-phishing-detect`). A custom domain would avoid the shared `onrender.com` reputation.
+The MetaMask alert is a false positive of MetaMask's automatic domain reputation check, not a defect of the application: new sites on the shared `onrender.com` domain that ask for a wallet connection match the pattern of phishing sites. The same code on `localhost` shows no alert. Only test wallets with Sepolia test ETH were used, and every request was checked before confirming (network, amount, recipient). A custom domain, or a false-positive report to MetaMask (`github.com/metamask/eth-phishing-detect`), removes the alert.
 
 ## 3. Test Cycles
 
@@ -133,8 +134,8 @@ Main changes in cycle 2:
 - Selenium tests use mocked MetaMask and API responses. They verify the browser workflow and the order of API requests, not real blockchain transactions.
 - Load and performance were not tested.
 - Real Sepolia transactions were verified manually only.
-- On the Render address MetaMask shows a phishing warning (false positive), so wallet flows were not run there.
+- On the Render address MetaMask shows a phishing warning (false positive of its domain reputation check).
 
 ## 6. Conclusion
 
-All 109 test cases are covered by automated tests and all 14 defects found during testing are fixed, each with a regression test. The customer payment and merchant refund workflows work as described in the sequence diagrams, with blockchain confirmation that does not block the server. The system meets the exit criteria of the test strategy. It is deployed on Render; wallet connection on the Render address is blocked by a MetaMask false positive (section 2.5), so the end-to-end flows were verified locally.
+All 109 test cases are covered by automated tests and all 14 defects found during testing are fixed, each with a regression test. The customer payment and merchant refund workflows work as described in the sequence diagrams, with blockchain confirmation that does not block the server. The system meets the exit criteria of the test strategy and works in a deployed test environment on Render (Sepolia); MetaMask shows a false-positive domain warning there (section 2.5).
