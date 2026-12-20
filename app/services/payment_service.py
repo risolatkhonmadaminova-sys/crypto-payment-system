@@ -1,5 +1,6 @@
 
 import logging
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import select, func, or_
@@ -13,15 +14,27 @@ from app.db.models import (
     Refund
 )
 
-from app.schemas.payment import (
-    PaymentCreate,
-    PaymentStatus
+from app.schemas.payment import PaymentCreate
+
+from app.core.statuses import (
+    PaymentStatus,
+    RefundStatus,
+    TransactionStatus,
+    PAYMENT_TRANSITIONS,
+    MANUAL_PAYMENT_TRANSITIONS,
+    can_transition,
+    ensure_transition
 )
 
 from app.config import MERCHANT_WALLET_ADDRESS
 
-from app.blockchain.blockchain_service import (
-    verify_blockchain_transaction
+from app.blockchain import blockchain_service
+from app.blockchain.blockchain_service import BlockchainUnavailableError
+
+from app.services.transaction_guard import (
+    ensure_transaction_hash_unused,
+    TransactionHashAlreadyUsedError,
+    TRANSACTION_NOT_FOUND_TIMEOUT
 )
 
 logger = logging.getLogger("app")
@@ -51,21 +64,10 @@ class IdempotencyKeyConflictError(Exception):
     pass
 
 
-# ==============================
-# Allowed manual payment status transitions
-# ==============================
-
-# Manual status changes through the API may only cancel a payment
-# that is still waiting for the customer. A payment becomes
-# "confirmed" only after its transaction is verified on-chain
-# (see save_transaction_hash), and "refunded" only after a verified
-# refund transaction. Statuses that are not listed here (confirmed,
-# failed, refunded, ...) cannot be changed manually.
-ALLOWED_TRANSITIONS = {
-    "awaiting_customer_approval": [
-        "failed"
-    ]
-}
+__all__ = [
+    "TransactionHashAlreadyUsedError",
+    "BlockchainUnavailableError",
+]
 
 
 # ==============================
@@ -138,10 +140,13 @@ def create_payment(
 
         raise CustomerNotFoundError("Customer not found")
 
-    # Step 3: Ensure customer has a linked wallet
-    if customer.wallet_address is None:
+    # Step 3: Ensure customer has a wallet verified by signature
+    if (
+        customer.wallet_address is None
+        or customer.wallet_verified_at is None
+    ):
         logger.warning(
-            "Payment creation failed: customer wallet is not linked"
+            "Payment creation failed: customer wallet is not verified"
         )
 
         raise CustomerWalletNotLinkedError(
@@ -157,7 +162,7 @@ def create_payment(
         amount=payment_data.amount,
         currency=payment_data.currency,
         wallet_address=customer.wallet_address,
-        status="awaiting_customer_approval"
+        status=PaymentStatus.AWAITING_CUSTOMER_APPROVAL.value
     )
 
     try:
@@ -223,12 +228,19 @@ def get_payments(
 # Get one payment
 # ==============================
 
-def get_payment(db: Session, payment_id: str):
-    payment = (
-        db.query(Payment)
-        .filter(Payment.payment_id == payment_id)
-        .first()
-    )
+def get_payment(
+    db: Session,
+    payment_id: str,
+    lock: bool = False
+):
+    query = db.query(Payment).filter(Payment.payment_id == payment_id)
+
+    if lock:
+        # Lock the row until commit so that concurrent requests
+        # cannot change the same payment at the same time.
+        query = query.with_for_update()
+
+    payment = query.first()
 
     if payment is None:
         logger.warning(
@@ -337,11 +349,16 @@ def get_merchant_payments(
             ),
 
             "can_refund": (
-                payment.status == "confirmed"
+                payment.status == PaymentStatus.CONFIRMED.value
                 and refund is None
             ),
+            # Refund created, no transaction sent yet
             "can_continue_refund": (
-                refund_status == "pending"
+                refund_status == RefundStatus.PENDING.value
+            ),
+            # Refund transaction sent, waiting for blockchain confirmation
+            "can_check_refund": (
+                refund_status == RefundStatus.PENDING_CONFIRMATION.value
             )
         })
 
@@ -353,21 +370,38 @@ def get_merchant_payments(
     }
 
 # ==============================
-# Update payment status
+# Update payment status manually
 # ==============================
 
 def update_payment_status(
     db: Session,
     payment_id: str,
-    new_status: PaymentStatus
+    new_status
 ):
-    payment = get_payment(db, payment_id)
+    """
+    Manual status change by an API client.
 
-    requested_status = new_status.value
+    Only cancelling a payment that is awaiting customer approval is
+    allowed. "confirmed" and "refunded" are set only after blockchain
+    verification.
+    """
 
-    allowed_statuses = ALLOWED_TRANSITIONS.get(payment.status, [])
+    payment = get_payment(db, payment_id, lock=True)
 
-    if requested_status not in allowed_statuses:
+    requested_status = getattr(new_status, "value", new_status)
+
+    try:
+        requested = PaymentStatus(requested_status)
+    except ValueError:
+        requested = None
+
+    if requested is None or not can_transition(
+        MANUAL_PAYMENT_TRANSITIONS,
+        payment.status,
+        requested
+    ):
+        db.rollback()
+
         logger.warning(
             "Invalid payment status transition: payment_id=%s, from=%s, to=%s",
             payment_id,
@@ -381,7 +415,7 @@ def update_payment_status(
 
     old_status = payment.status
 
-    payment.status = requested_status
+    payment.status = requested.value
 
     try:
         db.commit()
@@ -408,106 +442,271 @@ def update_payment_status(
 
 
 # ==============================
-# Save and verify blockchain transaction
+# Payment transaction: submit and confirm
 # ==============================
 
-def save_transaction_hash(
+def _latest_transaction(db: Session, payment_id: str):
+    return db.scalar(
+        select(BlockchainTransaction)
+        .where(BlockchainTransaction.payment_id == payment_id)
+        .order_by(BlockchainTransaction.id.desc())
+        .limit(1)
+    )
+
+
+def _set_payment_status(payment, new_status: PaymentStatus):
+    ensure_transition(PAYMENT_TRANSITIONS, payment.status, new_status)
+    payment.status = new_status.value
+
+
+def _status_payload(payment, transaction, message=None):
+    return {
+        "payment_id": payment.payment_id,
+        "status": payment.status,
+        "transaction_hash": (
+            transaction.transaction_hash if transaction else None
+        ),
+        "transaction_status": transaction.status if transaction else None,
+        "failure_reason": (
+            transaction.failure_reason if transaction else None
+        ),
+        "network": "sepolia",
+        "message": message
+    }
+
+
+def _apply_check_result(payment, transaction, result):
+    """Apply a blockchain check result to the payment and transaction."""
+
+    if result["state"] == blockchain_service.CONFIRMED:
+        transaction.status = TransactionStatus.CONFIRMED.value
+        transaction.failure_reason = None
+        transaction.from_address = result["from_address"]
+        transaction.to_address = result["to_address"]
+        _set_payment_status(payment, PaymentStatus.CONFIRMED)
+
+        logger.info(
+            "Payment confirmed on blockchain: payment_id=%s",
+            payment.payment_id
+        )
+        return "Payment confirmed"
+
+    if result["state"] == blockchain_service.REJECTED:
+        transaction.status = TransactionStatus.REJECTED.value
+        transaction.failure_reason = result["reason"]
+
+        # The customer can pay again with a valid transaction.
+        _set_payment_status(
+            payment,
+            PaymentStatus.AWAITING_CUSTOMER_APPROVAL
+        )
+
+        logger.warning(
+            "Payment transaction rejected: payment_id=%s, reason=%s",
+            payment.payment_id,
+            result["reason"]
+        )
+        return "Transaction rejected: " + result["reason"]
+
+    return result["reason"] or "Waiting for blockchain confirmation"
+
+
+def _check_transaction(payment, transaction):
+    return blockchain_service.check_transfer(
+        transaction_hash=transaction.transaction_hash,
+        expected_sender=payment.wallet_address,
+        expected_recipient=MERCHANT_WALLET_ADDRESS,
+        expected_amount=payment.amount,
+        not_before=payment.created_at
+    )
+
+
+def submit_payment_transaction(
     db: Session,
     payment_id: str,
     transaction_hash: str
 ):
+    """
+    Save the customer's transaction hash and start confirmation.
+
+    The request does not wait for the transaction to be mined.
+    The payment moves to "pending_confirmation" and is confirmed by
+    refresh_payment_status() (status polling or background check).
+    """
+
     logger.info(
-        "Blockchain transaction verification requested: payment_id=%s",
+        "Payment transaction submitted: payment_id=%s",
         payment_id
     )
 
     try:
-        # Step 1: Find payment
-        payment = db.scalar(
-            select(Payment).where(
-                Payment.payment_id == payment_id
+        payment = get_payment(db, payment_id, lock=True)
+        transaction = _latest_transaction(db, payment_id)
+
+        # Repeated request with the same hash: return the current state.
+        if (
+            transaction is not None
+            and transaction.transaction_hash
+            and transaction.transaction_hash.lower()
+            == transaction_hash.lower()
+            and transaction.status != TransactionStatus.REJECTED.value
+        ):
+            db.rollback()
+            return refresh_payment_status(db, payment_id)
+
+        if payment.status == PaymentStatus.PENDING_CONFIRMATION.value:
+            raise ValueError(
+                "Another transaction is already being confirmed "
+                "for this payment"
             )
-        )
 
-        if payment is None:
-            logger.warning(
-                "Blockchain verification failed: payment not found"
-            )
-
-            raise PaymentNotFoundError("Payment not found")
-
-        # Step 2: Check payment status
-        if payment.status != "awaiting_customer_approval":
-            logger.warning(
-                "Blockchain verification rejected: invalid payment status"
-            )
-
+        if payment.status != PaymentStatus.AWAITING_CUSTOMER_APPROVAL.value:
             raise ValueError(
                 "Payment is not awaiting customer approval"
             )
 
-        # Step 3: Find existing blockchain transaction
-        transaction = db.scalar(
-            select(BlockchainTransaction).where(
-                BlockchainTransaction.payment_id == payment_id
-            )
-        )
+        ensure_transaction_hash_unused(db, transaction_hash)
 
-        # Step 4: Prevent duplicate hash assignment
-        if (
-            transaction is not None
-            and transaction.transaction_hash is not None
-        ):
-            raise ValueError(
-                "Transaction hash has already been saved"
+        # Quick check: reject a wrong transaction immediately.
+        # If the RPC provider is unavailable, the hash is still saved
+        # and checked later.
+        try:
+            result = blockchain_service.check_transfer(
+                transaction_hash=transaction_hash,
+                expected_sender=payment.wallet_address,
+                expected_recipient=MERCHANT_WALLET_ADDRESS,
+                expected_amount=payment.amount,
+                not_before=payment.created_at
             )
+        except BlockchainUnavailableError:
+            result = None
 
-        # Step 5: Verify transaction directly on Sepolia
-        verification = verify_blockchain_transaction(
+        if result and result["state"] == blockchain_service.REJECTED:
+            raise ValueError(result["reason"])
+
+        transaction = BlockchainTransaction(
+            payment_id=payment.payment_id,
             transaction_hash=transaction_hash,
-            expected_sender=payment.wallet_address,
-            expected_recipient=MERCHANT_WALLET_ADDRESS,
-            expected_amount=payment.amount
+            from_address=payment.wallet_address,
+            to_address=MERCHANT_WALLET_ADDRESS,
+            amount=payment.amount,
+            network="sepolia",
+            status=TransactionStatus.PENDING.value
         )
+        db.add(transaction)
 
-        # Step 6: Create transaction record if needed
-        if transaction is None:
-            transaction = BlockchainTransaction(
-                payment_id=payment.payment_id,
-                from_address=verification["from_address"],
-                to_address=verification["to_address"],
-                amount=payment.amount,
-                network="sepolia",
-                status="confirmed"
-            )
+        _set_payment_status(payment, PaymentStatus.PENDING_CONFIRMATION)
 
-            db.add(transaction)
+        message = "Waiting for blockchain confirmation"
 
-        # Step 7: Save verified transaction information
-        transaction.transaction_hash = transaction_hash
-        transaction.from_address = verification["from_address"]
-        transaction.to_address = verification["to_address"]
-        transaction.status = "confirmed"
+        if result is not None:
+            message = _apply_check_result(payment, transaction, result)
 
-        payment.status = "confirmed"
-
-        # Step 8: Save changes to PostgreSQL
         db.commit()
+        db.refresh(payment)
         db.refresh(transaction)
 
-        logger.info(
-            "Blockchain transaction verified successfully: payment_id=%s",
-            payment_id
+        return _status_payload(payment, transaction, message)
+
+    except IntegrityError:
+        db.rollback()
+        raise TransactionHashAlreadyUsedError(
+            "Transaction hash has already been used"
         )
 
-        return transaction
+    except (ValueError, PaymentNotFoundError) as error:
+        # Expected business errors: answered with HTTP 400 / 404
+        db.rollback()
+
+        logger.warning(
+            "Payment transaction rejected: payment_id=%s, reason=%s",
+            payment_id,
+            error
+        )
+
+        raise
 
     except Exception:
         db.rollback()
 
         logger.exception(
-            "Blockchain transaction processing failed: payment_id=%s",
+            "Payment transaction submission failed: payment_id=%s",
             payment_id
         )
 
         raise
+
+
+def refresh_payment_status(
+    db: Session,
+    payment_id: str
+):
+    """
+    Check a pending payment transaction once, without waiting.
+
+    Safe to call many times and from several places at once:
+    the payment row is locked while it is updated.
+    """
+
+    try:
+        payment = get_payment(db, payment_id, lock=True)
+        transaction = _latest_transaction(db, payment_id)
+
+        if (
+            payment.status != PaymentStatus.PENDING_CONFIRMATION.value
+            or transaction is None
+            or transaction.status != TransactionStatus.PENDING.value
+        ):
+            db.rollback()
+            return _status_payload(payment, transaction)
+
+        try:
+            result = _check_transaction(payment, transaction)
+        except BlockchainUnavailableError:
+            db.rollback()
+            return _status_payload(
+                payment,
+                transaction,
+                "Blockchain service is temporarily unavailable"
+            )
+
+        if (
+            result["state"] == blockchain_service.PENDING
+            and "not visible" in (result["reason"] or "")
+            and transaction.created_at is not None
+        ):
+            submitted_at = transaction.created_at
+
+            if submitted_at.tzinfo is None:
+                submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+
+            if (
+                datetime.now(timezone.utc) - submitted_at
+                > TRANSACTION_NOT_FOUND_TIMEOUT
+            ):
+                result = {
+                    **result,
+                    "state": blockchain_service.REJECTED,
+                    "reason": "Transaction was not found on Sepolia"
+                }
+
+        message = _apply_check_result(payment, transaction, result)
+
+        db.commit()
+        db.refresh(payment)
+        db.refresh(transaction)
+
+        return _status_payload(payment, transaction, message)
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def pending_payment_ids(db: Session, limit: int = 50):
+    return list(db.scalars(
+        select(Payment.payment_id)
+        .where(Payment.status == PaymentStatus.PENDING_CONFIRMATION.value)
+        .order_by(Payment.id)
+        .limit(limit)
+    ))

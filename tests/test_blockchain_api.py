@@ -2,7 +2,7 @@
 API tests for the customer blockchain endpoints.
 
 Covers test cases:
-TC-CP-012, TC-CP-013, TC-CP-014, TC-CP-015, TC-CP-016, TC-BC-011
+TC-CP-012 … TC-CP-016, TC-CP-026, TC-CP-031, TC-BC-011
 
 The database and the blockchain are mocked.
 No real transactions are sent.
@@ -178,21 +178,25 @@ def test_tc_cp_016_save_valid_transaction_hash(
 
     captured = {}
 
-    def mock_save_transaction_hash(db, payment_id, transaction_hash):
+    def mock_submit(db, payment_id, transaction_hash):
         captured["payment_id"] = payment_id
         captured["transaction_hash"] = transaction_hash
 
-        return SimpleNamespace(
-            payment_id=payment_id,
-            transaction_hash=transaction_hash,
-            status="confirmed",
-            network="sepolia",
-        )
+        # Not mined yet: the API answers at once
+        return {
+            "payment_id": payment_id,
+            "status": "pending_confirmation",
+            "transaction_hash": transaction_hash,
+            "transaction_status": "pending",
+            "failure_reason": None,
+            "network": "sepolia",
+            "message": "Transaction is waiting to be mined",
+        }
 
     monkeypatch.setattr(
         blockchain_api,
-        "save_transaction_hash",
-        mock_save_transaction_hash,
+        "submit_payment_transaction",
+        mock_submit,
     )
 
     response = client.post(
@@ -207,15 +211,113 @@ def test_tc_cp_016_save_valid_transaction_hash(
 
     data = response.json()
 
-    assert data["status"] == "confirmed"
+    assert data["status"] == "pending_confirmation"
+    assert data["transaction_status"] == "pending"
     assert data["transaction_hash"] == TRANSACTION_HASH
-    assert data["network"] == "sepolia"
 
-    # The hash is passed to blockchain verification.
+    # The hash is passed on for blockchain verification.
     assert captured == {
         "payment_id": PAYMENT_ID,
         "transaction_hash": TRANSACTION_HASH,
     }
+
+
+# TC-CP-026 (API): a wrong transaction is answered with HTTP 400
+def test_tc_cp_026_save_rejected_transaction_returns_400(
+    client,
+    db,
+    monkeypatch,
+):
+    db.scalar.return_value = create_payment()
+
+    def mock_submit(db, payment_id, transaction_hash):
+        raise ValueError(
+            "Transaction amount does not match the expected amount"
+        )
+
+    monkeypatch.setattr(
+        blockchain_api,
+        "submit_payment_transaction",
+        mock_submit,
+    )
+
+    response = client.post(
+        "/api/blockchain/save-transaction",
+        json={
+            "payment_id": PAYMENT_ID,
+            "transaction_hash": TRANSACTION_HASH,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Transaction amount does not match the expected amount"
+    )
+
+
+# TC-CP-031: Payment status check by the payment owner
+def test_tc_cp_031_payment_status_check(client, db, monkeypatch):
+    db.scalar.return_value = create_payment(status="pending_confirmation")
+
+    monkeypatch.setattr(
+        blockchain_api,
+        "refresh_payment_status",
+        lambda db, payment_id: {
+            "payment_id": payment_id,
+            "status": "confirmed",
+            "transaction_hash": TRANSACTION_HASH,
+            "transaction_status": "confirmed",
+            "failure_reason": None,
+            "network": "sepolia",
+            "message": "Payment confirmed",
+        },
+    )
+
+    response = client.get(f"/api/blockchain/payment-status/{PAYMENT_ID}")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+
+
+# TC-CP-031: Status of another customer's payment is not visible
+def test_tc_cp_031_payment_status_of_another_customer(
+    client,
+    db,
+    monkeypatch,
+):
+    db.scalar.return_value = create_payment(customer_id=2)
+
+    def must_not_run(db, payment_id):
+        raise AssertionError("Status must not be checked")
+
+    monkeypatch.setattr(
+        blockchain_api,
+        "refresh_payment_status",
+        must_not_run,
+    )
+
+    response = client.get(f"/api/blockchain/payment-status/{PAYMENT_ID}")
+
+    assert response.status_code == 403
+
+
+# TC-CP-031: Status check requires a customer JWT
+def test_tc_cp_031_payment_status_requires_authentication(db):
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        with TestClient(app) as test_client:
+            response = test_client.get(
+                f"/api/blockchain/payment-status/{PAYMENT_ID}"
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 401
 
 
 # TC-BC-011: Blockchain provider is unavailable

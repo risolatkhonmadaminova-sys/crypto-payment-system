@@ -519,3 +519,49 @@ def test_tc_cp_005_unsupported_currency(client, monkeypatch, currency):
     )
 
     assert response.status_code == 422
+
+
+# --------------------------------------------------
+# TC-CP-034: Amount precision and order ID length (DEF-009, DEF-013)
+# --------------------------------------------------
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("amount", "0.000000001"),     # 9 decimal places
+        ("amount", "12345678901.12345678"),  # 19 digits: more than NUMERIC(18, 8)
+        ("order_id", "O" * 101),       # longer than the database column
+        ("order_id", ""),
+    ],
+)
+def test_tc_cp_034_amount_precision_and_order_id_length(
+    client,
+    monkeypatch,
+    field,
+    value
+):
+
+    def mock_create_payment(db, payment, idempotency_key):
+        raise AssertionError("Service must not be called")
+
+    monkeypatch.setattr(
+        payments_api,
+        "create_payment",
+        mock_create_payment
+    )
+
+    data = {
+        "customer_id": 1,
+        "order_id": "ORDER-TEST-LIMITS",
+        "amount": "0.01",
+        "currency": "ETH"
+    }
+    data[field] = value
+
+    response = client.post(
+        "/api/payments",
+        json=data,
+        headers={"Idempotency-Key": f"test-key-limits-{field}-{len(value)}"}
+    )
+
+    assert response.status_code == 422

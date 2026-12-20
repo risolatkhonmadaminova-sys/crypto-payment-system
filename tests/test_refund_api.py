@@ -118,15 +118,27 @@ def test_prepare_refund_not_found(client):
     assert response.json()["detail"] == "Refund not found"
 
 
-def test_save_refund_transaction_success(client, refund):
-    refund.transaction_hash = TRANSACTION_HASH
-    refund.status = "confirmed"
+def refund_status_payload(status="pending_confirmation", payment_status="confirmed"):
+    return {
+        "payment_id": PAYMENT_ID,
+        "transaction_hash": TRANSACTION_HASH,
+        "amount": "0.00100000",
+        "from_address": "0x" + "1" * 40,
+        "to_address": "0x" + "2" * 40,
+        "status": status,
+        "payment_status": payment_status,
+        "failure_reason": None,
+        "network": "sepolia",
+        "message": None
+    }
 
+
+def test_save_refund_transaction_success(client):
     with patch.object(
         refunds_api,
-        "save_refund_transaction",
-        return_value=refund
-    ):
+        "submit_refund_transaction",
+        return_value=refund_status_payload()
+    ) as submit:
         response = client.post(
             "/api/refunds/save-transaction",
             json={
@@ -138,14 +150,45 @@ def test_save_refund_transaction_success(client, refund):
     assert response.status_code == 200
     assert response.json()["payment_id"] == PAYMENT_ID
     assert response.json()["transaction_hash"] == TRANSACTION_HASH
-    assert response.json()["status"] == "confirmed"
+    assert response.json()["status"] == "pending_confirmation"
     assert response.json()["network"] == "sepolia"
+    submit.assert_called_once()
+
+
+# TC-MR-021: Refund status check
+def test_tc_mr_021_refund_status_check(client):
+    with patch.object(
+        refunds_api,
+        "refresh_refund_status",
+        return_value=refund_status_payload("confirmed", "refunded")
+    ):
+        response = client.get(f"/api/refunds/{PAYMENT_ID}/status")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["payment_status"] == "refunded"
+
+
+# TC-MR-021: Refund status check requires a merchant JWT
+def test_tc_mr_021_refund_status_requires_merchant_token():
+    def override_get_db():
+        yield object()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    try:
+        with TestClient(app) as test_client:
+            response = test_client.get(f"/api/refunds/{PAYMENT_ID}/status")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 401
 
 
 def test_save_refund_transaction_not_found(client):
     with patch.object(
         refunds_api,
-        "save_refund_transaction",
+        "submit_refund_transaction",
         side_effect=ValueError("Refund not found")
     ):
         response = client.post(

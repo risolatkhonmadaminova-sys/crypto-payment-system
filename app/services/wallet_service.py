@@ -128,7 +128,12 @@ def verify_wallet_signature(
         )
 
     # Step 5: Check expiration
-    if datetime.now(timezone.utc) >= challenge.expires_at:
+    expires_at = challenge.expires_at
+
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if datetime.now(timezone.utc) >= expires_at:
         raise WalletChallengeExpiredError(
             "Wallet challenge has expired"
         )
@@ -182,11 +187,15 @@ def verify_wallet_signature(
                 "Customer already has a different wallet linked"
             )
 
-    # Step 10: Link verified wallet to customer
+    now = datetime.now(timezone.utc)
+
+    # Step 10: Link verified wallet to customer and record
+    # that ownership was proven with a signature
     customer.wallet_address = challenge.wallet_address
+    customer.wallet_verified_at = now
 
     # Step 11: Mark challenge as used
-    challenge.used_at = datetime.now(timezone.utc)
+    challenge.used_at = now
 
     # Save both changes together
     try:

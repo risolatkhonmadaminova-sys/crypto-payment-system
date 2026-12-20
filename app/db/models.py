@@ -95,10 +95,21 @@ class Customer(Base):
     )
 
     wallet_address: Mapped[str | None] = mapped_column(
-    String(42),
-    unique=True,
-    nullable=True
+        String(42),
+        unique=True,
+        nullable=True
     )
+
+    # Set only after the customer proves wallet ownership with a signature.
+    # Payments can be created only for customers with a verified wallet.
+    wallet_verified_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    @property
+    def wallet_verified(self) -> bool:
+        return self.wallet_verified_at is not None
 
     created_at: Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
@@ -151,6 +162,12 @@ class BlockchainTransaction(Base):
         String(50),
         nullable=False,
         default="pending"
+    )
+
+    # Why the transaction was rejected (wrong amount, reverted, ...)
+    failure_reason: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
     )
 
     created_at: Mapped[DateTime] = mapped_column(
@@ -217,12 +234,13 @@ class Refund(Base):
         index=True
     )
 
-    # Link refund to original payment
+    # Link refund to original payment.
+    # Unique: a payment can be refunded only once.
     payment_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey("payments.payment_id"),
         nullable=False,
-        index=True
+        unique=True
     )
 
     # Refund amount
@@ -255,6 +273,18 @@ class Refund(Base):
         String(50),
         nullable=False,
         default="pending"
+    )
+
+    # When the refund transaction hash was submitted
+    transaction_submitted_at: Mapped[DateTime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    # Why the last refund transaction was rejected
+    failure_reason: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True
     )
 
     # Refund creation time

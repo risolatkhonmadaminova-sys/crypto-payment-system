@@ -27,6 +27,11 @@ class TransactionHashCreate(BaseModel):
 
 class TransactionHashResponse(BaseModel):
     payment_id: str
-    transaction_hash: str
+    transaction_hash: str | None
+    # Payment status: pending_confirmation, confirmed, ...
     status: str
+    # Transaction status: pending, confirmed or rejected
+    transaction_status: str | None = None
+    failure_reason: str | None = None
     network: str
+    message: str | None = None

@@ -4,18 +4,26 @@ from typing import Literal
 from enum import Enum
 from datetime import datetime
 
+# Re-exported for backwards compatibility.
+from app.core.statuses import PaymentStatus  # noqa: F401
+
+
+# Amounts are stored as NUMERIC(18, 8): at most 8 decimal places.
+# Larger precision is rejected instead of being rounded silently.
+AmountField = Field(gt=0, max_digits=18, decimal_places=8)
+
+
 class PaymentCreate(BaseModel):
-    customer_id: int
-    order_id: str
-    amount: Decimal = Field(gt=0)
+    customer_id: int = Field(gt=0)
+    order_id: str = Field(min_length=1, max_length=100)
+    amount: Decimal = AmountField
     currency: Literal["ETH"]
 
 
 class CustomerPaymentCreate(BaseModel):
-    order_id: str = Field(min_length=1, max_length=255)
-    amount: Decimal = Field(gt=0)
+    order_id: str = Field(min_length=1, max_length=100)
+    amount: Decimal = AmountField
     currency: Literal["ETH"]
-
 
 
 class PaymentResponse(BaseModel):
@@ -38,14 +46,6 @@ class PaymentDetails(BaseModel):
     status: str
 
     model_config = {"from_attributes": True}
-
-
-class PaymentStatus(str, Enum):
-    AWAITING_CUSTOMER_APPROVAL = "awaiting_customer_approval"
-    PENDING_CONFIRMATION = "pending_confirmation"
-    CONFIRMED = "confirmed"
-    FAILED = "failed"
-    REFUNDED = "refunded"
 
 
 class ManualPaymentStatus(str, Enum):
@@ -76,6 +76,7 @@ class MerchantPaymentDetails(BaseModel):
 
     can_refund: bool
     can_continue_refund: bool
+    can_check_refund: bool = False
 
     model_config = {"from_attributes": True}
 

@@ -852,11 +852,29 @@
         // CONFIGURATION
         // ==========================================
 
-        const API_URL = "http://127.0.0.1:8000";
+        // Backend address:
+        // - window.APP_CONFIG.API_URL, if set;
+        // - local development (frontend on port 5500 or opened as a
+        //   file): the local backend on port 8000;
+        // - otherwise the frontend is served by the backend itself,
+        //   so the API is on the same origin.
+        const API_URL = (
+            window.APP_CONFIG && window.APP_CONFIG.API_URL
+        ) || (
+            window.location.protocol === "file:" ||
+            window.location.port === "5500"
+                ? "http://127.0.0.1:8000"
+                : window.location.origin
+        );
+
         const SEPOLIA_CHAIN_ID = "0xaa36a7";
 
         // Customer ID used in this demonstration.
         const CUSTOMER_ID = 1;
+
+        // Blockchain confirmation polling: every 3 seconds, up to 5 minutes.
+        const STATUS_POLL_INTERVAL_MS = 3000;
+        const STATUS_POLL_ATTEMPTS = 100;
 
 
         // ==========================================
@@ -1043,6 +1061,11 @@
                 const paymentId = actionButton.dataset.paymentId;
                 const action = actionButton.dataset.refundAction;
 
+                if (action === "check") {
+                    checkRefundStatus(paymentId);
+                    return;
+                }
+
                 refundWithMetaMask(
                     paymentId,
                     action === "continue"
@@ -1105,9 +1128,66 @@
 
 
         async function getErrorMessage(response) {
-            const data = await response.json();
+            try {
+                const data = await response.json();
 
-            return data.detail || "Request failed.";
+                if (typeof data.detail === "string") {
+                    return data.detail;
+                }
+
+                if (Array.isArray(data.detail) && data.detail.length) {
+                    return data.detail[0].msg || "Invalid request.";
+                }
+            } catch (error) {
+                // Response is not JSON.
+            }
+
+            return `Request failed (HTTP ${response.status}).`;
+        }
+
+
+        function sleep(milliseconds) {
+            return new Promise(resolve =>
+                window.setTimeout(resolve, milliseconds)
+            );
+        }
+
+
+        // Poll a status endpoint until the transaction is no longer
+        // waiting for blockchain confirmation.
+        // isPending(data) tells whether to keep waiting.
+        // Returns the last response data, or null after the time limit.
+        async function waitForConfirmation(url, token, isPending, onWait) {
+            for (let attempt = 1; attempt <= STATUS_POLL_ATTEMPTS; attempt++) {
+                await sleep(STATUS_POLL_INTERVAL_MS);
+
+                const response = await fetch(url, {
+                    headers: {
+                        "Authorization": `Bearer ${token}`
+                    }
+                });
+
+                if (response.status === 503) {
+                    // Blockchain provider temporarily unavailable: retry.
+                    continue;
+                }
+
+                if (!response.ok) {
+                    throw new Error(await getErrorMessage(response));
+                }
+
+                const data = await response.json();
+
+                if (!isPending(data)) {
+                    return data;
+                }
+
+                if (onWait) {
+                    onWait(attempt);
+                }
+            }
+
+            return null;
         }
 
 
@@ -1492,7 +1572,9 @@
                         transactionHash;
                 }
 
-                // Step 6: Verify transaction through backend.
+                // Step 6: Send the transaction hash to the backend.
+                // The backend answers immediately; the transaction is
+                // confirmed when it is mined on Sepolia.
 
                 paymentStatusText.textContent =
                     "Transaction submitted. Verifying on blockchain...";
@@ -1514,12 +1596,67 @@
                 );
 
                 if (!saveResponse.ok) {
-                    throw new Error(
-                        await getErrorMessage(saveResponse)
-                    );
+                    const message = await getErrorMessage(saveResponse);
+
+                    // The backend rejected this transaction for good
+                    // (wrong amount, failed, already used, ...).
+                    // The next attempt must send a new transaction.
+                    if (
+                        saveResponse.status === 400 &&
+                        !message.includes("already being confirmed")
+                    ) {
+                        pendingCheckout.transaction_hash = null;
+                    }
+
+                    throw new Error(message);
                 }
 
-                const saveData = await saveResponse.json();
+                let saveData = await saveResponse.json();
+
+                // Step 7: Wait for blockchain confirmation.
+
+                if (saveData.status === "pending_confirmation") {
+                    paymentStatusText.textContent =
+                        "Waiting for blockchain confirmation...";
+
+                    const finalData = await waitForConfirmation(
+                        `${API_URL}/api/blockchain/payment-status/${encodeURIComponent(paymentId)}`,
+                        accessToken,
+                        data => data.status === "pending_confirmation",
+                        attempt => {
+                            paymentStatusText.textContent =
+                                "Waiting for blockchain confirmation... (" +
+                                Math.round(
+                                    attempt * STATUS_POLL_INTERVAL_MS / 1000
+                                ) + " s)";
+                        }
+                    );
+
+                    if (finalData === null) {
+                        // Keep pendingCheckout: pressing Pay again
+                        // checks the same transaction, it does not
+                        // send a new one.
+                        throw new Error(
+                            "Transaction is still waiting for confirmation. " +
+                            "It will be confirmed automatically; " +
+                            "press Pay again later to check."
+                        );
+                    }
+
+                    saveData = finalData;
+                }
+
+                if (saveData.status !== "confirmed") {
+                    // Transaction rejected: the customer may pay again.
+                    pendingCheckout.transaction_hash = null;
+
+                    throw new Error(
+                        "Transaction was rejected" +
+                        (saveData.failure_reason
+                            ? ": " + saveData.failure_reason
+                            : ".")
+                    );
+                }
 
                 paymentStatusText.textContent =
                     "Payment confirmed successfully!";
@@ -1789,7 +1926,9 @@
             ).length;
 
             const pendingRefundCount = merchantPayments.filter(
-                payment => payment.refund_status === "pending"
+                payment =>
+                    payment.refund_status === "pending" ||
+                    payment.refund_status === "pending_confirmation"
             ).length;
 
             totalPaymentsText.textContent =
@@ -1877,6 +2016,16 @@
                             "Continue Refund"
                         )
                     );
+                } else if (payment.can_check_refund) {
+                    // The refund transaction was already sent.
+                    // Only its confirmation is checked; nothing is sent again.
+                    actionCell.appendChild(
+                        createRefundActionButton(
+                            payment.payment_id,
+                            "check",
+                            "Check Refund Status"
+                        )
+                    );
                 } else {
                     actionCell.textContent =
                         payment.refund_status === "confirmed"
@@ -1914,7 +2063,7 @@
             if (
                 status === "pending" ||
                 status === "awaiting_customer_approval" ||
-                status === "processing"
+                status === "pending_confirmation"
             ) {
                 return "status-pending";
             }
@@ -2086,10 +2235,15 @@
                     );
                 }
 
-                const saveData = await saveResponse.json();
+                let saveData = await saveResponse.json();
 
-                refundStatusText.textContent =
-                    "Refund confirmed successfully!";
+                if (saveData.status === "pending_confirmation") {
+                    saveData = await waitForRefundConfirmation(
+                        refundPaymentId
+                    );
+                }
+
+                showRefundResult(saveData);
 
                 console.log("Refund result:", saveData);
                 console.log(
@@ -2107,6 +2261,110 @@
             } finally {
                 refundInProgress = false;
                 renderMerchantPayments();
+            }
+        }
+
+
+        // Wait until a sent refund transaction is confirmed or rejected.
+        // Returns the refund data, or throws after the time limit.
+        async function waitForRefundConfirmation(refundPaymentId) {
+            refundStatusText.textContent =
+                "Waiting for blockchain confirmation...";
+
+            const data = await waitForConfirmation(
+                `${API_URL}/api/refunds/${encodeURIComponent(refundPaymentId)}/status`,
+                merchantAccessToken,
+                refund => refund.status === "pending_confirmation",
+                attempt => {
+                    refundStatusText.textContent =
+                        "Waiting for blockchain confirmation... (" +
+                        Math.round(
+                            attempt * STATUS_POLL_INTERVAL_MS / 1000
+                        ) + " s)";
+                }
+            );
+
+            if (data === null) {
+                throw new Error(
+                    "Refund is still waiting for confirmation. " +
+                    "It will be confirmed automatically; " +
+                    "use Check Refund Status later."
+                );
+            }
+
+            return data;
+        }
+
+
+        function showRefundResult(refundData) {
+            if (refundData.status === "confirmed") {
+                refundStatusText.textContent =
+                    "Refund confirmed successfully!";
+                return;
+            }
+
+            // Rejected: the refund is pending again and can be sent anew.
+            throw new Error(
+                "Refund transaction was rejected" +
+                (refundData.failure_reason
+                    ? ": " + refundData.failure_reason
+                    : ".")
+            );
+        }
+
+
+        // ==========================================
+        // MERCHANT: CHECK A SENT REFUND
+        // ==========================================
+
+        // Used when the refund transaction was already sent.
+        // It never sends a second transaction.
+        async function checkRefundStatus(refundPaymentId) {
+            if (refundInProgress) {
+                return;
+            }
+
+            try {
+                if (!merchantVerified || !merchantAccessToken) {
+                    throw new Error("Please log in as merchant first.");
+                }
+
+                refundInProgress = true;
+                renderMerchantPayments();
+
+                refundStatusText.textContent = "Checking refund status...";
+
+                const response = await fetch(
+                    `${API_URL}/api/refunds/${encodeURIComponent(refundPaymentId)}/status`,
+                    {
+                        headers: {
+                            "Authorization": `Bearer ${merchantAccessToken}`
+                        }
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error(await getErrorMessage(response));
+                }
+
+                let refundData = await response.json();
+
+                if (refundData.status === "pending_confirmation") {
+                    refundData = await waitForRefundConfirmation(
+                        refundPaymentId
+                    );
+                }
+
+                showRefundResult(refundData);
+
+            } catch (error) {
+                refundStatusText.textContent =
+                    "Refund error: " + error.message;
+                console.error("Refund status error:", error);
+
+            } finally {
+                refundInProgress = false;
+                await loadMerchantPayments();
             }
         }
 

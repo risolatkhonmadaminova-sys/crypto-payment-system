@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
+from app.security.rate_limiter import limiter
 
 from app.schemas.wallet import (
     MerchantWalletChallengeRequest,
@@ -21,7 +22,9 @@ router = APIRouter(
 
 
 @router.post("/challenge")
+@limiter.limit("5/minute")
 def merchant_challenge_endpoint(
+    request: Request,
     data: MerchantWalletChallengeRequest,
     db: Session = Depends(get_db)
 ):
@@ -39,7 +42,9 @@ def merchant_challenge_endpoint(
 
 
 @router.post("/verify")
+@limiter.limit("5/minute")
 def merchant_verify_endpoint(
+    request: Request,
     data: MerchantWalletVerificationRequest,
     db: Session = Depends(get_db)
 ):

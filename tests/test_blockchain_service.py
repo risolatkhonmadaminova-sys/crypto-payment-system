@@ -1,8 +1,10 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import MagicMock
 
 import pytest
 from web3 import Web3
+from web3.exceptions import TransactionNotFound
 
 from app.blockchain import blockchain_service
 
@@ -16,6 +18,10 @@ TRANSACTION_HASH = "0x" + "a" * 64
 
 AMOUNT = Decimal("0.001")
 VALUE_WEI = Web3.to_wei(AMOUNT, "ether")
+
+# Block time of the mocked transaction: 2026-12-20 12:00 UTC
+BLOCK_TIME = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+BLOCK_TIMESTAMP = int(BLOCK_TIME.timestamp())
 
 
 @pytest.fixture
@@ -31,6 +37,10 @@ def mock_web3(monkeypatch):
     fake_web3.eth.gas_price = 1_000_000_000
     fake_web3.eth.get_balance.return_value = 10**18
     fake_web3.eth.estimate_gas.return_value = 21000
+
+    # Latest block and block time for transaction checks
+    fake_web3.eth.block_number = 12345
+    fake_web3.eth.get_block.return_value = {"timestamp": BLOCK_TIMESTAMP}
 
     monkeypatch.setattr(
         blockchain_service,
@@ -129,230 +139,243 @@ def test_prepare_refund_transaction_success(mock_web3):
     assert result["chain_id"] == 11155111
 
 
-# 6. Verify successful payment transaction
+# --------------------------------------------------
+# check_transfer: one non-blocking check used for payments and refunds
+# --------------------------------------------------
 
-def test_verify_blockchain_transaction_success(mock_web3):
+def mock_transaction(
+    mock_web3,
+    sender=CUSTOMER_WALLET,
+    recipient=MERCHANT_WALLET,
+    value=VALUE_WEI,
+    receipt_status=1,
+    mined=True
+):
     mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(CUSTOMER_WALLET),
-        "to": Web3.to_checksum_address(MERCHANT_WALLET),
-        "value": VALUE_WEI
+        "from": Web3.to_checksum_address(sender),
+        "to": Web3.to_checksum_address(recipient) if recipient else None,
+        "value": value
     }
 
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12345
-    }
+    if mined:
+        mock_web3.eth.get_transaction_receipt.return_value = {
+            "status": receipt_status,
+            "blockNumber": 12345
+        }
+    else:
+        mock_web3.eth.get_transaction_receipt.side_effect = (
+            TransactionNotFound("not mined")
+        )
 
-    result = blockchain_service.verify_blockchain_transaction(
+
+def check(
+    sender=CUSTOMER_WALLET,
+    recipient=MERCHANT_WALLET,
+    amount=AMOUNT,
+    not_before=None
+):
+    return blockchain_service.check_transfer(
         transaction_hash=TRANSACTION_HASH,
-        expected_sender=CUSTOMER_WALLET,
-        expected_recipient=MERCHANT_WALLET,
-        expected_amount=AMOUNT
+        expected_sender=sender,
+        expected_recipient=recipient,
+        expected_amount=amount,
+        not_before=not_before
     )
 
+
+# TC-BC-006: Successful, mined transaction
+def test_tc_bc_006_check_transfer_confirmed(mock_web3):
+    mock_transaction(mock_web3)
+
+    result = check(not_before=BLOCK_TIME - timedelta(minutes=5))
+
+    assert result["state"] == "confirmed"
     assert result["transaction_hash"] == TRANSACTION_HASH
-    assert result["status"] == "confirmed"
     assert result["block_number"] == 12345
     assert result["network"] == "sepolia"
 
 
-# 7. Reject payment from incorrect sender
+# TC-BC-007: Transaction from another wallet
+def test_tc_bc_007_check_transfer_wrong_sender(mock_web3):
+    mock_transaction(mock_web3, sender=OTHER_WALLET)
 
-def test_verify_blockchain_transaction_wrong_sender(mock_web3):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(OTHER_WALLET),
-        "to": Web3.to_checksum_address(MERCHANT_WALLET),
-        "value": VALUE_WEI
-    }
+    result = check()
 
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12345
-    }
-
-    with pytest.raises(
-        ValueError,
-        match="Transaction sender does not match"
-    ):
-        blockchain_service.verify_blockchain_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=CUSTOMER_WALLET,
-            expected_recipient=MERCHANT_WALLET,
-            expected_amount=AMOUNT
-        )
-
-
-# 8. Verify successful refund transaction
-
-def test_verify_refund_transaction_success(mock_web3):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(MERCHANT_WALLET),
-        "to": Web3.to_checksum_address(CUSTOMER_WALLET),
-        "value": VALUE_WEI
-    }
-
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12346
-    }
-
-    result = blockchain_service.verify_refund_transaction(
-        transaction_hash=TRANSACTION_HASH,
-        expected_sender=MERCHANT_WALLET,
-        expected_recipient=CUSTOMER_WALLET,
-        expected_amount=AMOUNT
+    assert result["state"] == "rejected"
+    assert result["reason"] == (
+        "Transaction sender does not match the expected wallet"
     )
 
-    assert result["transaction_hash"] == TRANSACTION_HASH
-    assert result["status"] == "confirmed"
-    assert result["network"] == "sepolia"
+
+# TC-BC-010: Transaction to another wallet
+def test_tc_bc_010_check_transfer_wrong_recipient(mock_web3):
+    mock_transaction(mock_web3, recipient=OTHER_WALLET)
+
+    result = check()
+
+    assert result["state"] == "rejected"
+    assert result["reason"] == (
+        "Transaction recipient does not match the expected wallet"
+    )
 
 
-# 9. Reject failed refund transaction
-
-def test_verify_refund_transaction_failed(mock_web3):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(MERCHANT_WALLET),
-        "to": Web3.to_checksum_address(CUSTOMER_WALLET),
-        "value": VALUE_WEI
-    }
-
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 0,
-        "blockNumber": 12347
-    }
-
-    with pytest.raises(
-        ValueError,
-        match="Refund transaction failed"
-    ):
-        blockchain_service.verify_refund_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=MERCHANT_WALLET,
-            expected_recipient=CUSTOMER_WALLET,
-            expected_amount=AMOUNT
-        )
-
-# TC-BC-010: Reject payment with incorrect recipient
-def test_tc_bc_010_verify_payment_wrong_recipient(mock_web3):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(CUSTOMER_WALLET),
-        "to": Web3.to_checksum_address(OTHER_WALLET),
-        "value": VALUE_WEI
-    }
-
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12345
-    }
-
-    with pytest.raises(
-        ValueError,
-        match="Transaction recipient does not match merchant wallet"
-    ):
-        blockchain_service.verify_blockchain_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=CUSTOMER_WALLET,
-            expected_recipient=MERCHANT_WALLET,
-            expected_amount=AMOUNT
-        )
-
-
-# TC-BC-010: Reject payment with incorrect amount
+# TC-BC-010: Wrong amount (one wei less, one wei more, zero)
 @pytest.mark.parametrize(
     "sent_value",
     [VALUE_WEI - 1, VALUE_WEI + 1, 0]
 )
-def test_tc_bc_010_verify_payment_wrong_amount(mock_web3, sent_value):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(CUSTOMER_WALLET),
-        "to": Web3.to_checksum_address(MERCHANT_WALLET),
-        "value": sent_value
-    }
+def test_tc_bc_010_check_transfer_wrong_amount(mock_web3, sent_value):
+    mock_transaction(mock_web3, value=sent_value)
 
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12345
-    }
+    result = check()
 
-    with pytest.raises(
-        ValueError,
-        match="Transaction amount does not match payment amount"
-    ):
-        blockchain_service.verify_blockchain_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=CUSTOMER_WALLET,
-            expected_recipient=MERCHANT_WALLET,
-            expected_amount=AMOUNT
-        )
-
-
-def mock_refund_transaction(mock_web3, sender, recipient, value):
-    mock_web3.eth.get_transaction.return_value = {
-        "from": Web3.to_checksum_address(sender),
-        "to": Web3.to_checksum_address(recipient),
-        "value": value
-    }
-
-    mock_web3.eth.wait_for_transaction_receipt.return_value = {
-        "status": 1,
-        "blockNumber": 12345
-    }
-
-
-# TC-MR-010: Refund transaction with incorrect sender
-def test_tc_mr_010_refund_wrong_sender(mock_web3):
-    mock_refund_transaction(
-        mock_web3,
-        sender=OTHER_WALLET,
-        recipient=CUSTOMER_WALLET,
-        value=VALUE_WEI
+    assert result["state"] == "rejected"
+    assert result["reason"] == (
+        "Transaction amount does not match the expected amount"
     )
 
-    with pytest.raises(ValueError, match="Incorrect refund sender"):
-        blockchain_service.verify_refund_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=MERCHANT_WALLET,
-            expected_recipient=CUSTOMER_WALLET,
-            expected_amount=AMOUNT
-        )
+
+# TC-BC-009: Transaction failed (reverted) on the blockchain
+def test_tc_bc_009_check_transfer_failed_receipt(mock_web3):
+    mock_transaction(mock_web3, receipt_status=0)
+
+    result = check()
+
+    assert result["state"] == "rejected"
+    assert result["reason"] == "Transaction failed on the blockchain"
 
 
-# TC-MR-011: Refund transaction with incorrect recipient
-def test_tc_mr_011_refund_wrong_recipient(mock_web3):
-    mock_refund_transaction(
+# TC-BC-012: Transaction not visible on the node yet
+def test_tc_bc_012_check_transfer_not_visible_is_pending(mock_web3):
+    mock_web3.eth.get_transaction.side_effect = TransactionNotFound("unknown")
+
+    result = check()
+
+    assert result["state"] == "pending"
+    assert result["reason"] == "Transaction is not visible on Sepolia yet"
+
+
+# TC-BC-013: Transaction visible but not mined: no waiting
+def test_tc_bc_013_check_transfer_not_mined_is_pending(mock_web3):
+    mock_transaction(mock_web3, mined=False)
+
+    result = check()
+
+    assert result["state"] == "pending"
+    assert result["reason"] == "Transaction is waiting to be mined"
+
+    # The check must not block until the transaction is mined.
+    mock_web3.eth.wait_for_transaction_receipt.assert_not_called()
+
+
+# TC-BC-014: Not enough block confirmations yet
+def test_tc_bc_014_check_transfer_waits_for_confirmations(
+    mock_web3,
+    monkeypatch
+):
+    monkeypatch.setattr(blockchain_service, "MIN_CONFIRMATIONS", 3)
+    mock_transaction(mock_web3)
+    mock_web3.eth.block_number = 12346  # 2 confirmations
+
+    result = check()
+    assert result["state"] == "pending"
+    assert result["reason"] == "Waiting for block confirmations"
+
+    mock_web3.eth.block_number = 12347  # 3 confirmations
+    assert check()["state"] == "confirmed"
+
+
+# TC-BC-015: Transaction sent before the payment was created
+def test_tc_bc_015_check_transfer_older_than_payment(mock_web3):
+    mock_transaction(mock_web3)
+
+    result = check(not_before=BLOCK_TIME + timedelta(hours=1))
+
+    assert result["state"] == "rejected"
+    assert result["reason"] == (
+        "Transaction was sent before the payment was created"
+    )
+
+
+# TC-BC-011: RPC provider unavailable
+def test_tc_bc_011_check_transfer_provider_unavailable(mock_web3):
+    mock_web3.eth.get_transaction.side_effect = ConnectionError("down")
+
+    with pytest.raises(blockchain_service.BlockchainUnavailableError):
+        check()
+
+
+# TC-BC-008 / TC-MR-010 … TC-MR-013: the same check is used for refunds
+# (merchant -> customer)
+def test_tc_bc_008_check_refund_confirmed(mock_web3):
+    mock_transaction(
         mock_web3,
         sender=MERCHANT_WALLET,
-        recipient=OTHER_WALLET,
-        value=VALUE_WEI
+        recipient=CUSTOMER_WALLET
     )
 
-    with pytest.raises(ValueError, match="Incorrect refund recipient"):
-        blockchain_service.verify_refund_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=MERCHANT_WALLET,
-            expected_recipient=CUSTOMER_WALLET,
-            expected_amount=AMOUNT
-        )
+    result = check(sender=MERCHANT_WALLET, recipient=CUSTOMER_WALLET)
+
+    assert result["state"] == "confirmed"
 
 
-# TC-MR-012: Refund transaction with incorrect amount
+# TC-MR-010: Refund from an incorrect sender
+def test_tc_mr_010_refund_wrong_sender(mock_web3):
+    mock_transaction(
+        mock_web3,
+        sender=OTHER_WALLET,
+        recipient=CUSTOMER_WALLET
+    )
+
+    result = check(sender=MERCHANT_WALLET, recipient=CUSTOMER_WALLET)
+
+    assert result["state"] == "rejected"
+    assert "sender does not match" in result["reason"]
+
+
+# TC-MR-011: Refund to an incorrect recipient
+def test_tc_mr_011_refund_wrong_recipient(mock_web3):
+    mock_transaction(
+        mock_web3,
+        sender=MERCHANT_WALLET,
+        recipient=OTHER_WALLET
+    )
+
+    result = check(sender=MERCHANT_WALLET, recipient=CUSTOMER_WALLET)
+
+    assert result["state"] == "rejected"
+    assert "recipient does not match" in result["reason"]
+
+
+# TC-MR-012: Refund with an incorrect amount
 @pytest.mark.parametrize(
     "sent_value",
     [VALUE_WEI - 1, VALUE_WEI * 2]
 )
 def test_tc_mr_012_refund_wrong_amount(mock_web3, sent_value):
-    mock_refund_transaction(
+    mock_transaction(
         mock_web3,
         sender=MERCHANT_WALLET,
         recipient=CUSTOMER_WALLET,
         value=sent_value
     )
 
-    with pytest.raises(ValueError, match="Incorrect refund amount"):
-        blockchain_service.verify_refund_transaction(
-            transaction_hash=TRANSACTION_HASH,
-            expected_sender=MERCHANT_WALLET,
-            expected_recipient=CUSTOMER_WALLET,
+    result = check(sender=MERCHANT_WALLET, recipient=CUSTOMER_WALLET)
+
+    assert result["state"] == "rejected"
+    assert "amount does not match" in result["reason"]
+
+
+# Input validation
+@pytest.mark.parametrize(
+    "transaction_hash",
+    ["0x123", "a" * 66, "0x" + "z" * 64]
+)
+def test_check_transfer_invalid_hash(mock_web3, transaction_hash):
+    with pytest.raises(ValueError, match="Invalid transaction hash"):
+        blockchain_service.check_transfer(
+            transaction_hash=transaction_hash,
+            expected_sender=CUSTOMER_WALLET,
+            expected_recipient=MERCHANT_WALLET,
             expected_amount=AMOUNT
         )

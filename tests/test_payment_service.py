@@ -13,15 +13,10 @@ from app.services.payment_service import (
     create_payment,
     CustomerNotFoundError,
     CustomerWalletNotLinkedError,
-    update_payment_status,
-    InvalidPaymentStatusTransitionError,
     get_merchant_payments
 )
 
-from app.schemas.payment import (
-    PaymentCreate,
-    PaymentStatus
-)
+from app.schemas.payment import PaymentCreate
 
 from app.db.models import (
     Payment,
@@ -109,7 +104,8 @@ def test_create_payment_successfully():
 
     customer = SimpleNamespace(
         id=1,
-        wallet_address="0x1234567890123456789012345678901234567890"
+        wallet_address="0x1234567890123456789012345678901234567890",
+        wallet_verified_at=datetime.now(timezone.utc)
     )
 
     # First query: no existing payment
@@ -229,141 +225,8 @@ def test_create_payment_returns_existing_payment():
     db.commit.assert_not_called()
 
 
-# Test 8: Manual change to pending_confirmation is rejected
-def test_payment_status_awaiting_to_pending_rejected():
-
-    db = MagicMock()
-
-    payment = SimpleNamespace(
-        payment_id="payment-001",
-        status="awaiting_customer_approval"
-    )
-
-    db.query.return_value.filter.return_value.first.return_value = payment
-
-    new_status = SimpleNamespace(
-        value="pending_confirmation"
-    )
-
-    with pytest.raises(InvalidPaymentStatusTransitionError):
-        update_payment_status(
-            db,
-            "payment-001",
-            new_status
-        )
-
-    assert payment.status == "awaiting_customer_approval"
-    db.commit.assert_not_called()
-
-
-# Test 9: Payment cannot be confirmed manually
-@pytest.mark.parametrize(
-    "current_status",
-    ["awaiting_customer_approval", "pending_confirmation"]
-)
-def test_payment_cannot_be_confirmed_manually(current_status):
-
-    db = MagicMock()
-
-    payment = SimpleNamespace(
-        payment_id="payment-002",
-        status=current_status
-    )
-
-    db.query.return_value.filter.return_value.first.return_value = payment
-
-    new_status = SimpleNamespace(
-        value="confirmed"
-    )
-
-    with pytest.raises(InvalidPaymentStatusTransitionError):
-        update_payment_status(
-            db,
-            "payment-002",
-            new_status
-        )
-
-    assert payment.status == current_status
-    db.commit.assert_not_called()
-
-
-# Test 9b: Refunded payment cannot change and does not crash
-def test_payment_status_refunded_cannot_change():
-
-    db = MagicMock()
-
-    payment = SimpleNamespace(
-        payment_id="payment-005",
-        status="refunded"
-    )
-
-    db.query.return_value.filter.return_value.first.return_value = payment
-
-    new_status = SimpleNamespace(
-        value="failed"
-    )
-
-    with pytest.raises(InvalidPaymentStatusTransitionError):
-        update_payment_status(
-            db,
-            "payment-005",
-            new_status
-        )
-
-    db.commit.assert_not_called()
-
-
-# Test 10: Valid transition to failed
-def test_payment_status_awaiting_to_failed():
-
-    db = MagicMock()
-
-    payment = SimpleNamespace(
-        payment_id="payment-003",
-        status="awaiting_customer_approval"
-    )
-
-    db.query.return_value.filter.return_value.first.return_value = payment
-
-    new_status = SimpleNamespace(
-        value="failed"
-    )
-
-    result = update_payment_status(
-        db,
-        "payment-003",
-        new_status
-    )
-
-    assert result.status == "failed"
-
-    db.commit.assert_called_once()
-
-
-# Test 11: Invalid transition from confirmed
-def test_payment_status_confirmed_cannot_change():
-
-    db = MagicMock()
-
-    payment = SimpleNamespace(
-        payment_id="payment-004",
-        status="confirmed"
-    )
-
-    db.query.return_value.filter.return_value.first.return_value = payment
-
-    new_status = SimpleNamespace(
-        value="failed"
-    )
-
-    with pytest.raises(InvalidPaymentStatusTransitionError):
-        update_payment_status(
-            db,
-            "payment-004",
-            new_status
-        )
-
-    db.commit.assert_not_called()
+# Status transitions (manual confirmation, cancel, final statuses)
+# are tested on a real database in tests/test_payment_flow.py.
 
 
 # --------------------------------------------------
